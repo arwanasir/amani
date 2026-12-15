@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import './App.css'
 import AuthPage from './AuthPage'
 import Commitments from './Commitments'
+import Focus from './Focus'
 import Onboarding from './Onboarding'
 import Today from './Today'
 import { getProfile } from './lib/api'
@@ -17,7 +18,7 @@ function SignedIn({ session }: { session: Session }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [view, setView] = useState<'today' | 'commitments'>('today')
+  const [view, setView] = useState<'today' | 'focus' | 'commitments'>('today')
 
   useEffect(() => {
     getProfile()
@@ -59,6 +60,9 @@ function SignedIn({ session }: { session: Session }) {
         <button className={view === 'today' ? '' : 'secondary'} onClick={() => setView('today')}>
           Today
         </button>
+        <button className={view === 'focus' ? '' : 'secondary'} onClick={() => setView('focus')}>
+          Focus
+        </button>
         <button
           className={view === 'commitments' ? '' : 'secondary'}
           onClick={() => setView('commitments')}
@@ -72,7 +76,7 @@ function SignedIn({ session }: { session: Session }) {
           Sign out
         </button>
       </div>
-      {view === 'today' ? <Today profile={profile} /> : <Commitments />}
+      {view === 'today' ? <Today profile={profile} /> : view === 'focus' ? <Focus /> : <Commitments />}
     </main>
   )
 }

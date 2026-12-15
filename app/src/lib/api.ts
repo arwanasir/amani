@@ -118,3 +118,34 @@ export const sendCheckIn = (status: CheckInStatus, doneTaskIds: string[]) =>
     method: 'POST',
     body: JSON.stringify({ status, doneTaskIds }),
   })
+
+export type FocusSession = {
+  id: string
+  taskId: string | null
+  goal: string | null
+  plannedMin: number
+  startedAt: string
+  endedAt: string | null
+  actualMin: number | null
+  blockedAttempts: number
+}
+export type FocusToday = {
+  day: string
+  /** Server clock (ms), used to correct a wrong clock on this device. */
+  now: number
+  goalMin: number
+  focusedMin: number
+  active: FocusSession | null
+  sessions: FocusSession[]
+}
+
+export const getFocusToday = () => api<FocusToday>('/api/focus/today')
+
+export const startFocus = (input: { plannedMin: number; goal?: string; taskId?: string }) =>
+  api<{ session: FocusSession }>('/api/focus/start', { method: 'POST', body: JSON.stringify(input) })
+
+export const endFocus = (id: string, taskDone: boolean) =>
+  api<{ session: FocusSession }>(`/api/focus/${id}/end`, {
+    method: 'POST',
+    body: JSON.stringify({ taskDone }),
+  })

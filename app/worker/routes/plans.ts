@@ -38,7 +38,15 @@ plans.get("/current", async (c) => {
     .limit(1)
     .maybeSingle();
   if (error) return c.json({ error: "db_error" }, 500);
-  if (!plan) return c.json({ day, plan: null });
+  const { data: appr } = await db
+    .from("plans")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("day", day)
+    .eq("status", "approved")
+    .limit(1);
+  const hasApproved = (appr ?? []).length > 0;
+  if (!plan) return c.json({ day, plan: null, hasApproved });
 
   const { data: rows, error: be } = await db
     .from("schedule_blocks")
@@ -69,7 +77,7 @@ plans.get("/current", async (c) => {
   if (di) {
     const { data: tasks } = await db
       .from("tasks")
-      .select("id, title, estimate_min")
+      .select("id, title, estimate_min, status")
       .eq("user_id", userId)
       .eq("day_input_id", di.id);
     const scheduled = new Map<string, number>();
@@ -79,6 +87,7 @@ plans.get("/current", async (c) => {
       }
     }
     unscheduled = (tasks ?? [])
+      .filter((t) => t.status !== "done")
       .map((t) => ({
         taskId: t.id as string,
         title: t.title as string,
@@ -88,7 +97,7 @@ plans.get("/current", async (c) => {
       .filter((t) => t.remainingMin > 0);
   }
 
-  return c.json({ day, plan, blocks, unscheduled });
+  return c.json({ day, plan, hasApproved, blocks, unscheduled });
 });
 
 async function decide(c: import("hono").Context<AppEnv>, status: "approved" | "rejected") {
@@ -103,9 +112,21 @@ async function decide(c: import("hono").Context<AppEnv>, status: "approved" | "r
     .eq("id", id)
     .eq("user_id", c.get("userId"))
     .eq("status", "proposed")
-    .select("id");
+    .select("id, day");
   if (error) return c.json({ error: "db_error" }, 500);
   if (!data || data.length === 0) return c.json({ error: "not_found_or_not_proposed" }, 404);
+
+  if (status === "approved") {
+    // A re-plan replaces the plan it was made from: only one approved plan per day.
+    await c
+      .get("db")
+      .from("plans")
+      .update({ status: "superseded" })
+      .eq("user_id", c.get("userId"))
+      .eq("day", data[0].day)
+      .eq("status", "approved")
+      .neq("id", id);
+  }
   return c.json({ ok: true, status });
 }
 

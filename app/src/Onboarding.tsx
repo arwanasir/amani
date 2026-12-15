@@ -34,6 +34,8 @@ export default function Onboarding({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const zones = Intl.supportedValuesOf('timeZone')
+  if (!zones.includes(p.timezone)) zones.unshift(p.timezone)
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) =>
     setP((prev) => ({ ...prev, [k]: v }))
 
@@ -47,7 +49,7 @@ export default function Onboarding({
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 400
-          ? 'Please check your answers (work end must be after work start).'
+          ? 'Please check your answers (work end must be after work start, and the time zone must be a valid name like Africa/Addis_Ababa).'
           : 'Could not save. Please try again.',
       )
     } finally {
@@ -64,6 +66,14 @@ export default function Onboarding({
           <select value={p.roleType} onChange={(e) => set('roleType', e.target.value)}>
             {ROLES.map(([v, label]) => (
               <option key={v} value={v}>{label}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Time zone
+          <select value={p.timezone} onChange={(e) => set('timezone', e.target.value)}>
+            {zones.map((z) => (
+              <option key={z} value={z}>{z}</option>
             ))}
           </select>
         </label>

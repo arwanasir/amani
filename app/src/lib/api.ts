@@ -62,6 +62,8 @@ export type Unscheduled = { taskId: string; title: string; remainingMin: number 
 export type CurrentPlan = {
   day: string
   plan: Plan | null
+  /** True when an approved plan exists for the day (a proposed plan is then a re-plan). */
+  hasApproved?: boolean
   blocks?: Block[]
   unscheduled?: Unscheduled[]
 }
@@ -98,3 +100,21 @@ export const addCommitment = (c: Omit<Commitment, 'id'>) =>
 
 export const deleteCommitment = (id: string) =>
   api<{ ok: true }>(`/api/commitments/${id}`, { method: 'DELETE' })
+
+export type CheckInStatus = 'on_track' | 'behind' | 'done_early' | 'skipped'
+export type CheckInResponse = {
+  checkInId: string
+  replan: {
+    planId: string
+    status: 'proposed' | 'approved'
+    autoApplied: boolean
+    flagged: boolean
+    explanation: string
+  } | null
+}
+
+export const sendCheckIn = (status: CheckInStatus, doneTaskIds: string[]) =>
+  api<CheckInResponse>('/api/checkins', {
+    method: 'POST',
+    body: JSON.stringify({ status, doneTaskIds }),
+  })

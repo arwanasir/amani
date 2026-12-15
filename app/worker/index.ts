@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { keepAlive } from "./keepalive";
+import { checkins } from "./routes/checkins";
 import { commitments } from "./routes/commitments";
 import { day } from "./routes/day";
 import { plans } from "./routes/plans";
@@ -15,6 +16,7 @@ app.route("/api/profile", profile);
 app.route("/api/day", day);
 app.route("/api/plans", plans);
 app.route("/api/commitments", commitments);
+app.route("/api/checkins", checkins);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

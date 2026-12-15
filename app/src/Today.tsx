@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, decidePlan, getCurrentPlan, planDay } from './lib/api'
-import type { Block, CurrentPlan, Profile } from './lib/api'
+import { ApiError, decidePlan, getCurrentPlan, planDay, sendCheckIn } from './lib/api'
+import type { Block, CheckInStatus, CurrentPlan, Profile } from './lib/api'
 
 const KIND_LABEL = { task: 'Focus', break: 'Break', commitment: 'Fixed' } as const
 
@@ -22,6 +22,7 @@ export default function Today({ profile }: { profile: Profile }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [doneIds, setDoneIds] = useState<string[]>([])
 
   useEffect(() => {
     getCurrentPlan()
@@ -59,6 +60,7 @@ export default function Today({ profile }: { profile: Profile }) {
     if (!current?.plan) return
     setBusy(true)
     setError(null)
+    setNotice(null)
     try {
       await decidePlan(current.plan.id, action)
       const fresh = await getCurrentPlan()
@@ -70,11 +72,35 @@ export default function Today({ profile }: { profile: Profile }) {
     }
   }
 
+  async function checkIn(status: CheckInStatus) {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const r = await sendCheckIn(status, doneIds)
+      setDoneIds([])
+      setCurrent(await getCurrentPlan())
+      if (!r.replan) setNotice('Noted. Keep going, you are on track.')
+      else if (r.replan.autoApplied) setNotice('Your plan was updated automatically. See what changed below.')
+      else setNotice('I made a new proposal for the rest of the day. Review it below.')
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.message !== err.code
+          ? err.message
+          : 'Could not save your check-in. Nothing was changed.',
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (loadFailed) return <p className="error">Could not load today's plan. Please refresh.</p>
   if (!current) return <p className="muted">Loading...</p>
 
   const plan = current.plan
   const approved = plan?.status === 'approved'
+  const taskBlocks = new Map<string, string>()
+  for (const b of current.blocks ?? []) if (b.taskId) taskBlocks.set(b.taskId, b.title)
 
   return (
     <div className="today">
@@ -83,7 +109,11 @@ export default function Today({ profile }: { profile: Profile }) {
           <div className="plan-head">
             <h2>Plan for {current.day}</h2>
             <span className={`badge ${approved ? 'ok' : 'pending'}`}>
-              {approved ? 'Approved' : 'Proposed: needs your approval'}
+              {approved
+                ? 'Approved'
+                : current.hasApproved
+                  ? 'New proposal: needs your approval'
+                  : 'Proposed: needs your approval'}
             </span>
           </div>
 
@@ -130,13 +160,51 @@ export default function Today({ profile }: { profile: Profile }) {
           )}
           {approved && (
             <p className="muted">
-              Plan approved. Changes during the day will go through a check-in.
+              Plan approved. If the day changes, check in below and I will propose an update.
             </p>
+          )}
+
+          {approved && (
+            <div className="checkin">
+              <h3>How is it going?</h3>
+              {taskBlocks.size > 0 && (
+                <div className="days">
+                  {[...taskBlocks].map(([id, title]) => (
+                    <label key={id} className="day">
+                      <input
+                        type="checkbox"
+                        checked={doneIds.includes(id)}
+                        onChange={() =>
+                          setDoneIds((prev) =>
+                            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+                          )
+                        }
+                      />
+                      Done: {title}
+                    </label>
+                  ))}
+                </div>
+              )}
+              <div className="nav">
+                <button disabled={busy} className="secondary" onClick={() => checkIn('on_track')}>
+                  On track
+                </button>
+                <button disabled={busy} className="secondary" onClick={() => checkIn('behind')}>
+                  I'm behind
+                </button>
+                <button disabled={busy} className="secondary" onClick={() => checkIn('done_early')}>
+                  Done early
+                </button>
+                <button disabled={busy} className="secondary" onClick={() => checkIn('skipped')}>
+                  I skipped a block
+                </button>
+              </div>
+            </div>
           )}
         </section>
       )}
 
-      {!approved && (
+      {!current.hasApproved && (
         <form onSubmit={submit}>
           <label>
             {plan ? 'Not right? Describe your day again' : 'Describe your day in your own words'}

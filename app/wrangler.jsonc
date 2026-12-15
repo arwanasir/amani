@@ -4,7 +4,7 @@
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "app",
+	"name": "amani",
 	"main": "worker/index.ts",
 	"compatibility_date": "2026-12-08",
 	"assets": {
@@ -14,6 +14,8 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
+	// Daily at 06:00 UTC (09:00 Addis Ababa). Keeps the free Supabase project awake.
+	"triggers": { "crons": ["0 6 * * *"] },
 	// Public values only (safe to commit). The secret key is NOT here:
 	// set it with `npx wrangler secret put SUPABASE_SECRET_KEY`.
 	"vars": {

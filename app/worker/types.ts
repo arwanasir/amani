@@ -7,6 +7,8 @@ export type Bindings = {
   SUPABASE_PUBLISHABLE_KEY: string;
   /** Server-only. Bypasses RLS. Never send to the browser or log it. */
   SUPABASE_SECRET_KEY: string;
+  /** Server-only Groq key (Cloudflare secret). Never send to the browser or log it. */
+  GROQ_API_KEY: string;
 };
 
 export type Variables = {

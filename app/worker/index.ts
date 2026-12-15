@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { keepAlive } from "./keepalive";
+import { day } from "./routes/day";
 import { profile } from "./routes/profile";
 import type { AppEnv, Bindings } from "./types";
 
@@ -9,6 +10,7 @@ const app = new Hono<AppEnv>();
 app.get("/api/health", (c) => c.json({ ok: true }));
 
 app.route("/api/profile", profile);
+app.route("/api/day", day);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

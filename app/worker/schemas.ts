@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const time = z
+export const time = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, "Use HH:MM (24-hour)")
   .transform((v) => v.slice(0, 5));
@@ -44,3 +44,22 @@ export const profileInput = z
   });
 
 export type ProfileInput = z.infer<typeof profileInput>;
+
+/** Body accepted by POST /api/commitments. 0 = Sunday ... 6 = Saturday. */
+export const commitmentInput = z
+  .object({
+    title: z.string().trim().min(1).max(80),
+    daysOfWeek: z
+      .array(z.number().int().min(0).max(6))
+      .min(1)
+      .max(7)
+      .refine((d) => new Set(d).size === d.length, "Days must be unique"),
+    startTime: time,
+    endTime: time,
+  })
+  .refine((c) => c.endTime > c.startTime, {
+    message: "End must be after start",
+    path: ["endTime"],
+  });
+
+export type CommitmentInput = z.infer<typeof commitmentInput>;

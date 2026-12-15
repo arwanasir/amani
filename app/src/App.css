@@ -84,3 +84,167 @@
   color: #c62828;
   margin: 0;
 }
+
+/* Today screen */
+.card textarea {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-h);
+  background: var(--bg);
+  resize: vertical;
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.today {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.plan {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.plan-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.badge {
+  align-self: flex-start;
+  font-size: 13px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.badge.ok {
+  color: #2e7d32;
+  border-color: #2e7d32;
+}
+
+.badge.pending {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.block {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 8px;
+}
+
+.block.break {
+  border-left-color: var(--border);
+  opacity: 0.75;
+}
+
+.block.commitment {
+  border-left-color: #f59e0b;
+}
+
+.block .when {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.block .what {
+  color: var(--text-h);
+}
+
+.block .tag {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.warning {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #f59e0b;
+  background: rgba(245, 158, 11, 0.1);
+  color: var(--text-h);
+  font-size: 15px;
+}
+
+.warning ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+
+.notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+.explanation {
+  margin: 0;
+  white-space: pre-line;
+  font-size: 15px;
+}
+
+.commitments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.commitments li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.card .days label.day {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

@@ -13,9 +13,12 @@ export type Profile = {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
-    super(message)
+  /** Short machine code from the API, e.g. daily_limit. */
+  code: string
+  constructor(status: number, code: string, message?: string) {
+    super(message ?? code)
     this.status = status
+    this.code = code
   }
 }
 
@@ -31,7 +34,7 @@ async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     },
   })
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new ApiError(res.status, body.error ?? 'request_failed')
+  if (!res.ok) throw new ApiError(res.status, body.error ?? 'request_failed', body.message)
   return body as T
 }
 
@@ -40,3 +43,58 @@ export const getProfile = () =>
 
 export const saveProfile = (p: Profile) =>
   api<{ ok: true }>('/api/profile', { method: 'PUT', body: JSON.stringify(p) })
+
+export type Block = {
+  kind: 'task' | 'break' | 'commitment'
+  taskId: string | null
+  title: string
+  startsAt: string
+  endsAt: string
+}
+export type Plan = {
+  id: string
+  day: string
+  status: 'proposed' | 'approved'
+  flagged: boolean
+  explanation: string | null
+}
+export type Unscheduled = { taskId: string; title: string; remainingMin: number }
+export type CurrentPlan = {
+  day: string
+  plan: Plan | null
+  blocks?: Block[]
+  unscheduled?: Unscheduled[]
+}
+
+export const getCurrentPlan = () => api<CurrentPlan>('/api/plans/current')
+
+export type DayResponse =
+  | { plan: Plan; blocks: Block[]; unscheduled: Unscheduled[] }
+  | { outOfScope: { category: string; message: string } }
+  | { noTasks: true; message: string }
+
+export const planDay = (text: string) =>
+  api<DayResponse>('/api/day', { method: 'POST', body: JSON.stringify({ text }) })
+
+export const decidePlan = (id: string, action: 'approve' | 'reject') =>
+  api<{ ok: true }>(`/api/plans/${id}/${action}`, { method: 'POST' })
+
+export type Commitment = {
+  id: string
+  title: string
+  daysOfWeek: number[]
+  startTime: string
+  endTime: string
+}
+
+export const getCommitments = () =>
+  api<{ commitments: Commitment[] }>('/api/commitments').then((r) => r.commitments)
+
+export const addCommitment = (c: Omit<Commitment, 'id'>) =>
+  api<{ commitment: Commitment }>('/api/commitments', {
+    method: 'POST',
+    body: JSON.stringify(c),
+  }).then((r) => r.commitment)
+
+export const deleteCommitment = (id: string) =>
+  api<{ ok: true }>(`/api/commitments/${id}`, { method: 'DELETE' })

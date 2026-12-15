@@ -1,0 +1,258 @@
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  date,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgPolicy,
+  pgTable,
+  text,
+  time,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { authenticatedRole, authUsers } from "drizzle-orm/supabase";
+
+/**
+ * Amani data model.
+ *
+ * Access control, two layers:
+ * 1. Row-level security (RLS): every table is owned by one user (user_id) and
+ *    the `authenticated` role can only touch its own rows.
+ * 2. The Worker must ALSO filter by user_id. A privileged database role
+ *    (service role, or a direct connection) bypasses RLS.
+ *
+ * agent_runs is read-only for users: only the server writes it.
+ */
+
+// The signed-in user's id, as Supabase exposes it to RLS.
+const currentUser = sql`(select auth.uid())`;
+
+/** Full read/write on own rows. */
+const ownRows = (table: string) => [
+  pgPolicy(`${table}_own_rows`, {
+    for: "all",
+    to: authenticatedRole,
+    using: sql`${currentUser} = user_id`,
+    withCheck: sql`${currentUser} = user_id`,
+  }),
+];
+
+/** Read-only on own rows. */
+const ownRowsReadOnly = (table: string) => [
+  pgPolicy(`${table}_own_rows_read`, {
+    for: "select",
+    to: authenticatedRole,
+    using: sql`${currentUser} = user_id`,
+  }),
+];
+
+const userId = () =>
+  uuid("user_id")
+    .notNull()
+    .references(() => authUsers.id, { onDelete: "cascade" });
+
+const createdAt = () =>
+  timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+// ---- Enums ----
+export const autonomyEnum = pgEnum("autonomy", ["ask_first", "auto"]);
+export const taskStatusEnum = pgEnum("task_status", [
+  "todo",
+  "scheduled",
+  "done",
+  "dropped",
+]);
+export const planStatusEnum = pgEnum("plan_status", [
+  "proposed",
+  "approved",
+  "rejected",
+  "superseded",
+]);
+export const blockKindEnum = pgEnum("block_kind", [
+  "task",
+  "break",
+  "commitment",
+]);
+export const checkInStatusEnum = pgEnum("check_in_status", [
+  "on_track",
+  "behind",
+  "done_early",
+  "skipped",
+]);
+export const runStatusEnum = pgEnum("run_status", [
+  "ok",
+  "failed",
+  "flagged",
+]);
+
+// ---- Tables ----
+
+/** One row per user. Deleting the auth user deletes everything (cascade). */
+export const profiles = pgTable(
+  "profiles",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => authUsers.id, { onDelete: "cascade" }),
+    roleType: text("role_type"), // student, teacher, employee, owner, freelancer
+    timezone: text("timezone").notNull().default("UTC"),
+    workStart: time("work_start").notNull().default("08:00"),
+    workEnd: time("work_end").notNull().default("18:00"),
+    peakFocus: text("peak_focus"), // morning, afternoon, evening
+    tone: text("tone").notNull().default("friendly"),
+    dailyFocusGoalMin: integer("daily_focus_goal_min").notNull().default(120),
+    autonomy: autonomyEnum("autonomy").notNull().default("ask_first"),
+    blockedSites: text("blocked_sites").array().notNull().default(sql`'{}'`),
+    createdAt: createdAt(),
+  },
+  () => [
+    pgPolicy("profiles_own_row", {
+      for: "all",
+      to: authenticatedRole,
+      using: sql`${currentUser} = user_id`,
+      withCheck: sql`${currentUser} = user_id`,
+    }),
+  ],
+).enableRLS();
+
+export const fixedCommitments = pgTable(
+  "fixed_commitments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    title: text("title").notNull(),
+    daysOfWeek: integer("days_of_week").array().notNull(), // 0 = Sunday
+    startTime: time("start_time").notNull(),
+    endTime: time("end_time").notNull(),
+    createdAt: createdAt(),
+  },
+  () => ownRows("fixed_commitments"),
+).enableRLS();
+
+export const dayInputs = pgTable(
+  "day_inputs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    day: date("day").notNull(),
+    rawText: text("raw_text").notNull(),
+    createdAt: createdAt(),
+  },
+  () => ownRows("day_inputs"),
+).enableRLS();
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    dayInputId: uuid("day_input_id").references(() => dayInputs.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    estimateMin: integer("estimate_min").notNull(),
+    actualMin: integer("actual_min"),
+    deadline: timestamp("deadline", { withTimezone: true }),
+    priority: integer("priority").notNull().default(2), // 1 high, 3 low
+    status: taskStatusEnum("status").notNull().default("todo"),
+    createdAt: createdAt(),
+  },
+  () => ownRows("tasks"),
+).enableRLS();
+
+export const plans = pgTable(
+  "plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    day: date("day").notNull(),
+    status: planStatusEnum("status").notNull().default("proposed"),
+    // true when the validator failed and this is a best-effort plan.
+    flagged: boolean("flagged").notNull().default(false),
+    explanation: text("explanation"), // what moved and why
+    createdAt: createdAt(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+  },
+  () => ownRows("plans"),
+).enableRLS();
+
+export const scheduleBlocks = pgTable(
+  "schedule_blocks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    planId: uuid("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "cascade" }),
+    taskId: uuid("task_id").references(() => tasks.id, {
+      onDelete: "set null",
+    }),
+    kind: blockKindEnum("kind").notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+    endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  },
+  () => ownRows("schedule_blocks"),
+).enableRLS();
+
+export const checkIns = pgTable(
+  "check_ins",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    planId: uuid("plan_id").references(() => plans.id, {
+      onDelete: "set null",
+    }),
+    status: checkInStatusEnum("status").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  () => ownRows("check_ins"),
+).enableRLS();
+
+export const focusSessions = pgTable(
+  "focus_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    taskId: uuid("task_id").references(() => tasks.id, {
+      onDelete: "set null",
+    }),
+    goal: text("goal"),
+    plannedMin: integer("planned_min").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    actualMin: integer("actual_min"),
+    // Count only. The extension never uploads browsing history.
+    blockedAttempts: integer("blocked_attempts").notNull().default(0),
+  },
+  () => ownRows("focus_sessions"),
+).enableRLS();
+
+/** Log of every agent action. Users read it; only the server writes it. */
+export const agentRuns = pgTable(
+  "agent_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    kind: text("kind").notNull(), // intake, schedule, replan, praise, ...
+    status: runStatusEnum("status").notNull(),
+    input: jsonb("input"),
+    toolCalls: jsonb("tool_calls"),
+    output: jsonb("output"),
+    error: text("error"),
+    model: text("model"),
+    inputTokens: integer("input_tokens"),
+    outputTokens: integer("output_tokens"),
+    // Cost actually paid (0 on a free tier) and cost at normal list prices.
+    actualCostUsd: numeric("actual_cost_usd", { precision: 12, scale: 6 }),
+    listCostUsd: numeric("list_cost_usd", { precision: 12, scale: 6 }),
+    durationMs: integer("duration_ms"),
+    createdAt: createdAt(),
+  },
+  () => ownRowsReadOnly("agent_runs"),
+).enableRLS();

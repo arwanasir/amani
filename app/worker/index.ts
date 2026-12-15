@@ -1,12 +1,20 @@
-export default {
-  fetch(request) {
-    const url = new URL(request.url);
+import { Hono } from "hono";
+import { profile } from "./routes/profile";
+import type { AppEnv } from "./types";
 
-    if (url.pathname.startsWith("/api/")) {
-      return Response.json({
-        name: "Cloudflare",
-      });
-    }
-		return new Response(null, { status: 404 });
-  },
-} satisfies ExportedHandler<Env>;
+const app = new Hono<AppEnv>();
+
+// No login needed. Used for uptime and keep-alive checks.
+app.get("/api/health", (c) => c.json({ ok: true }));
+
+app.route("/api/profile", profile);
+
+app.notFound((c) => c.json({ error: "not_found" }, 404));
+
+// Never leak internals to the client.
+app.onError((err, c) => {
+  console.error("unhandled_error", err.message);
+  return c.json({ error: "server_error" }, 500);
+});
+
+export default app;

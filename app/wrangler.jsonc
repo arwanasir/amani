@@ -13,7 +13,13 @@
 	"observability": {
 		"enabled": true
 	},
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	// Public values only (safe to commit). The secret key is NOT here:
+	// set it with `npx wrangler secret put SUPABASE_SECRET_KEY`.
+	"vars": {
+		"SUPABASE_URL": "https://ucrnfinlwxevnesmzkbn.supabase.co",
+		"SUPABASE_PUBLISHABLE_KEY": "sb_publishable_Y0sk9odMyvOMkaystP5_NQ_dCGuktrs"
+	}
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement

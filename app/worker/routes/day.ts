@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
+import { loadCalibration } from "../calibration-db";
 import { runIntake } from "../intake";
 import { callModel } from "../llm";
 import { buildDayPlan } from "../plan";
@@ -159,7 +160,8 @@ day.post("/", async (c) => {
     return c.json({ noTasks: true, message: "I didn't find any tasks. Tell me what you need to get done today." });
   }
 
-  const built = buildDayPlan({ profile, commitments, parsed: outcome.tasks, day: planDay, now });
+  const calibration = await loadCalibration(db, userId);
+  const built = buildDayPlan({ profile, commitments, parsed: outcome.tasks, day: planDay, now, calibration });
 
   // Store everything. supabase-js has no transaction, so a partial failure is cleaned up below.
   const { data: dayInput, error: e1 } = await db
@@ -177,6 +179,7 @@ day.post("/", async (c) => {
         day_input_id: dayInput.id,
         title: t.title,
         estimate_min: t.estimateMin,
+        raw_estimate_min: t.rawEstimateMin,
         deadline: t.deadline === null ? null : new Date(t.deadline).toISOString(),
         priority: t.priority,
         status: "scheduled",

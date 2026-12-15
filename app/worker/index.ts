@@ -5,6 +5,7 @@ import { commitments } from "./routes/commitments";
 import { day } from "./routes/day";
 import { focus } from "./routes/focus";
 import { plans } from "./routes/plans";
+import { praise } from "./routes/praise";
 import { profile } from "./routes/profile";
 import type { AppEnv, Bindings } from "./types";
 
@@ -19,6 +20,7 @@ app.route("/api/plans", plans);
 app.route("/api/commitments", commitments);
 app.route("/api/checkins", checkins);
 app.route("/api/focus", focus);
+app.route("/api/praise", praise);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

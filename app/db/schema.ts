@@ -154,6 +154,8 @@ export const tasks = pgTable(
     }),
     title: text("title").notNull(),
     estimateMin: integer("estimate_min").notNull(),
+    // The estimate before calibration (null on older rows: then estimate_min is the raw one).
+    rawEstimateMin: integer("raw_estimate_min"),
     actualMin: integer("actual_min"),
     deadline: timestamp("deadline", { withTimezone: true }),
     priority: integer("priority").notNull().default(2), // 1 high, 3 low

@@ -145,6 +145,8 @@ describe.skipIf(!configured)("focus sessions (live database)", () => {
 
     const t = await admin.from("tasks").select("status").eq("id", taskA).single();
     expect(t.data!.status).toBe("done");
+    const a1 = await admin.from("tasks").select("actual_min").eq("id", taskA).single();
+    expect(a1.data!.actual_min).toBe(30); // remembered for estimate calibration
 
     const again = await call("POST", `/api/focus/${sessionId}/end`, tokA, {});
     expect(again.status).toBe(404);
@@ -157,6 +159,15 @@ describe.skipIf(!configured)("focus sessions (live database)", () => {
     expect(j.active).toBeNull();
     expect(j.focusedMin).toBe(30);
     expect(j.sessions).toHaveLength(1);
+  });
+
+  it("a second session on the same task adds up in tasks.actual_min", async () => {
+    const r = await call("POST", "/api/focus/start", tokA, { plannedMin: 15, taskId: taskA });
+    const id = ((await r.json()) as any).session.id;
+    await admin.from("focus_sessions").update({ started_at: new Date(Date.now() - 10 * 60_000).toISOString() }).eq("id", id);
+    expect((await call("POST", `/api/focus/${id}/end`, tokA, {})).status).toBe(200);
+    const a = await admin.from("tasks").select("actual_min").eq("id", taskA).single();
+    expect(a.data!.actual_min).toBe(40);
   });
 
   it("a user with no profile gets a clear error", async () => {

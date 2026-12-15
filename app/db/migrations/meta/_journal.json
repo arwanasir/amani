@@ -15,6 +15,13 @@
       "when": 1797313777912,
       "tag": "0001_shallow_greymalkin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797332412046,
+      "tag": "0002_faulty_wendell_rand",
+      "breakpoints": true
     }
   ]
 }

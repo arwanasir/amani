@@ -1,6 +1,7 @@
 import { Hono } from "hono";
+import { keepAlive } from "./keepalive";
 import { profile } from "./routes/profile";
-import type { AppEnv } from "./types";
+import type { AppEnv, Bindings } from "./types";
 
 const app = new Hono<AppEnv>();
 
@@ -17,4 +18,10 @@ app.onError((err, c) => {
   return c.json({ error: "server_error" }, 500);
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Daily Cron Trigger: keeps the free Supabase project from being paused.
+  scheduled(_controller, env, ctx) {
+    ctx.waitUntil(keepAlive(env));
+  },
+} satisfies ExportedHandler<Bindings>;

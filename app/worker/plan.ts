@@ -1,3 +1,5 @@
+import { calibrate, calibrationNote } from "./calibration";
+import type { Calibration } from "./calibration";
 import type { ParsedTask } from "./intake";
 import { schedule } from "./scheduler";
 import type { PeakFocus, ScheduleInput, ScheduleResult, SchedCommitment, SchedTask } from "./scheduler";
@@ -14,7 +16,7 @@ export type PlanProfile = {
 
 export type BuiltPlan = {
   /** Tasks to store (ids are the ones used in the blocks). */
-  tasks: { id: string; title: string; estimateMin: number; deadline: number | null; priority: 1 | 2 | 3 }[];
+  tasks: { id: string; title: string; estimateMin: number; rawEstimateMin: number; deadline: number | null; priority: 1 | 2 | 3 }[];
   result: ScheduleResult;
   validation: ValidationResult;
   /** True when the user must decide something (urgent task did not fit) or the validator failed. */
@@ -39,11 +41,14 @@ export function buildDayPlan(args: {
   parsed: ParsedTask[];
   day: string;
   now: number;
+  /** Learned from the user's past focus sessions. Fixed-time events are never scaled. */
+  calibration?: Calibration;
   newId?: () => string;
 }): BuiltPlan {
   const { profile, parsed, day, now } = args;
   const newId = args.newId ?? (() => crypto.randomUUID());
   const dow = dayOfWeek(day);
+  const cal = args.calibration;
 
   const commitments: SchedCommitment[] = [...args.commitments];
   const tasks: BuiltPlan["tasks"] = [];
@@ -65,7 +70,8 @@ export function buildDayPlan(args: {
     tasks.push({
       id: newId(),
       title: p.title,
-      estimateMin: p.estimate_min,
+      estimateMin: cal?.applied ? calibrate(p.estimate_min, cal.factor) : p.estimate_min,
+      rawEstimateMin: p.estimate_min,
       deadline: date ? localToUtc(date, "23:59", profile.timezone) : null,
       priority: p.priority,
     });
@@ -98,6 +104,8 @@ export function buildDayPlan(args: {
       u.reason === "deadline" ? "it could not finish before its deadline" : "there was no free time left";
     lines.push(`"${titles.get(u.taskId)}": ${u.remainingMin} min not scheduled because ${why}.`);
   }
+  const note = cal ? calibrationNote(cal) : null;
+  if (note && tasks.some((t) => t.estimateMin !== t.rawEstimateMin)) lines.push(note);
   if (validation.flagged) {
     lines.push("A task due within 24 hours did not fully fit. Please decide what to move or drop: I will not drop it for you.");
   }

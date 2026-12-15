@@ -151,3 +151,22 @@ export const endFocus = (id: string, taskDone: boolean, blockedAttempts?: number
     method: 'POST',
     body: JSON.stringify({ taskDone, blockedAttempts }),
   })
+
+export type PraiseFacts = {
+  focusedMin: number
+  goalMin: number
+  percentOfGoal: number
+  sessions: number
+  longestSessionMin: number
+  tasksDone: number
+  tasksTotal: number
+  blockedAttempts: number
+}
+export type PraiseResponse = {
+  message: string
+  /** none = nothing to celebrate yet, no model call was made. */
+  source: 'model' | 'template' | 'none'
+  facts: PraiseFacts
+}
+
+export const getPraise = () => api<PraiseResponse>('/api/praise', { method: 'POST' })

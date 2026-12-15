@@ -116,6 +116,20 @@ focus.post("/:id/end", async (c) => {
     .single();
   if (error) return c.json({ error: "db_error" }, 500);
 
+  // Remember how long this task really took (all its finished sessions), for estimate calibration.
+  if (row.task_id) {
+    const all = await db
+      .from("focus_sessions")
+      .select("actual_min")
+      .eq("user_id", userId)
+      .eq("task_id", row.task_id)
+      .not("ended_at", "is", null);
+    if (all.error) return c.json({ error: "db_error" }, 500);
+    const total = sumMinutes((all.data as { actual_min: number | null }[]).map((r) => ({ actualMin: r.actual_min })));
+    const t = await db.from("tasks").update({ actual_min: total }).eq("id", row.task_id).eq("user_id", userId);
+    if (t.error) return c.json({ error: "db_error" }, 500);
+  }
+
   if (parsed.data.taskDone && row.task_id) {
     const t = await db.from("tasks").update({ status: "done" }).eq("id", row.task_id).eq("user_id", userId);
     if (t.error) return c.json({ error: "db_error" }, 500);

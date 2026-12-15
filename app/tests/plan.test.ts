@@ -68,3 +68,35 @@ describe("buildDayPlan", () => {
     expect(p.validation.ok).toBe(true);
   });
 });
+
+describe("buildDayPlan with calibration", () => {
+  const cal = { factor: 1.5, n: 6, applied: true };
+  const withCal = (parsed: ParsedTask[], calibration = cal) =>
+    buildDayPlan({ profile, commitments: [], parsed, day: DAY, now, newId, calibration });
+
+  it("scales flexible tasks, keeps the raw estimate, and says so in the explanation", () => {
+    const p = withCal([pt("Essay", 20)]);
+    expect(p.tasks[0]).toMatchObject({ estimateMin: 30, rawEstimateMin: 20 });
+    expect(p.explanation).toContain("x1.5");
+    expect(p.explanation).toContain("last 6 finished tasks");
+    expect(p.validation.ok).toBe(true);
+  });
+
+  it("never scales a fixed-time event", () => {
+    const p = withCal([pt("Gym", 60, { start_time: "10:00" }), pt("Study", 40)]);
+    const gym = p.result.blocks.find((b) => b.kind === "commitment")!;
+    expect(gym.endsAt - gym.startsAt).toBe(60 * 60_000);
+    expect(p.tasks[0]).toMatchObject({ estimateMin: 60, rawEstimateMin: 40 });
+  });
+
+  it("changes nothing without enough data", () => {
+    const p = withCal([pt("Essay", 20)], { factor: 1, n: 2, applied: false });
+    expect(p.tasks[0]).toMatchObject({ estimateMin: 20, rawEstimateMin: 20 });
+    expect(p.explanation).not.toContain("adjusted");
+  });
+
+  it("no calibration argument behaves as before", () => {
+    const p = build([pt("Essay", 20)]);
+    expect(p.tasks[0]).toMatchObject({ estimateMin: 20, rawEstimateMin: 20 });
+  });
+});

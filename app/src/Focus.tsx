@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, endFocus, getCurrentPlan, getFocusToday, startFocus } from './lib/api'
+import { ApiError, endFocus, getCurrentPlan, getFocusToday, getPraise, startFocus } from './lib/api'
 import { endFocusOnExtension, onExtensionMessage, pingExtension, sendFocusState } from './lib/extension'
-import type { FocusSession, FocusToday } from './lib/api'
+import type { FocusSession, FocusToday, PraiseResponse } from './lib/api'
 
 const PRESETS = [15, 25, 45, 60]
 
@@ -71,6 +71,9 @@ export default function Focus({ sites }: { sites: string[] }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [praise, setPraise] = useState<PraiseResponse | null>(null)
+  const [praiseBusy, setPraiseBusy] = useState(false)
+  const [praiseError, setPraiseError] = useState<string | null>(null)
   /** Version string once the browser extension has answered, otherwise null. */
   const [extVersion, setExtVersion] = useState<string | null>(null)
 
@@ -124,6 +127,18 @@ export default function Focus({ sites }: { sites: string[] }) {
 
   const fail = (err: unknown, fallback: string) =>
     setError(err instanceof ApiError && err.message !== err.code ? err.message : fallback)
+
+  async function askPraise() {
+    setPraiseBusy(true)
+    setPraiseError(null)
+    try {
+      setPraise(await getPraise())
+    } catch (e) {
+      setPraiseError(e instanceof ApiError && e.status === 429 ? (e.message) : 'Could not get your praise right now. Try again later.')
+    } finally {
+      setPraiseBusy(false)
+    }
+  }
 
   async function start() {
     setBusy(true)
@@ -238,6 +253,25 @@ export default function Focus({ sites }: { sites: string[] }) {
         <button disabled={busy || minutes < 5 || minutes > 240 || !Number.isInteger(minutes)} onClick={start}>
           {busy ? 'Starting...' : 'Start focus'}
         </button>
+      </section>
+
+      <section className="plan">
+        <h2>Today's praise</h2>
+        <button onClick={askPraise} disabled={praiseBusy}>
+          {praiseBusy ? 'Thinking...' : praise ? 'Ask again' : 'Show my praise'}
+        </button>
+        {praiseError && <p className="error">{praiseError}</p>}
+        {praise && (
+          <>
+            <p>{praise.message}</p>
+            <p className="muted">
+              {praise.source === 'model' ? 'Written by the model' : praise.source === 'template' ? 'Written from a template' : 'No model used'}.
+              {praise.source !== 'none' && (
+                <> Based on: {praise.facts.focusedMin} min focused of a {praise.facts.goalMin} min goal, {praise.facts.sessions} session(s), {praise.facts.tasksDone} of {praise.facts.tasksTotal} tasks done, {praise.facts.blockedAttempts} blocked.</>
+              )}
+            </p>
+          </>
+        )}
       </section>
 
       {data.sessions.length > 0 && (

@@ -54,6 +54,8 @@ export type ScheduleInput = {
   peakFocus: PeakFocus;
   tasks: SchedTask[];
   commitments: SchedCommitment[];
+  /** Extra fixed blocks that already have exact times (UTC ms): used when re-planning, so one-off events survive. */
+  fixed?: { id: string; title: string; start: number; end: number }[];
   /** Current time, UTC ms. Nothing is scheduled before it. */
   now: number;
   options?: Partial<Options>;
@@ -119,6 +121,7 @@ export function commitmentIntervals(
       start: localToUtc(i.day, c.startTime, i.timezone),
       end: localToUtc(i.day, c.endTime, i.timezone),
     }))
+    .concat(i.fixed ?? [])
     .filter((c) => c.end > c.start);
 }
 

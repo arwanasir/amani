@@ -261,3 +261,76 @@
   margin: 0;
   font-size: 16px;
 }
+
+/* Focus tab and Focus Room */
+.presets {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.presets input {
+  width: 90px;
+}
+.progress {
+  height: 10px;
+  border-radius: 5px;
+  background: var(--border);
+  overflow: hidden;
+}
+.progress div {
+  height: 100%;
+  background: var(--accent);
+}
+.sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sessions li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.focus-room {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+  text-align: center;
+  background: var(--bg);
+}
+.focus-label {
+  margin: 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+.focus-goal {
+  margin: 0;
+  max-width: 28ch;
+}
+.focus-clock {
+  font-size: clamp(64px, 18vw, 140px);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-h);
+}
+.focus-clock.over {
+  color: #2e7d32;
+}
+.focus-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.focus-note {
+  max-width: 46ch;
+  font-size: 14px;
+}

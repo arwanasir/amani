@@ -7,7 +7,7 @@ import { buildDayPlan } from "../plan";
 import { logRun } from "../runs";
 import { OUT_OF_SCOPE_MESSAGES } from "../safety";
 import type { SchedCommitment } from "../scheduler";
-import { dayOfWeek, localDay, localToUtc } from "../time";
+import { dayOfWeek, planningDay } from "../time";
 import type { AppEnv } from "../types";
 
 /** Model calls are a shared free resource (Groq free plan is per organisation): cap per user. */
@@ -73,10 +73,7 @@ day.post("/", async (c) => {
 
   // Plan today, or tomorrow when today's working hours are already over.
   const now = Date.now();
-  let planDay = localDay(now, profile.timezone);
-  if (now >= localToUtc(planDay, profile.workEnd, profile.timezone)) {
-    planDay = localDay(localToUtc(planDay, "12:00", profile.timezone) + 24 * 3_600_000, profile.timezone);
-  }
+  const planDay = planningDay(profile.timezone, profile.workEnd, now);
 
   const { data: approved, error: apprErr } = await db
     .from("plans")
@@ -201,6 +198,7 @@ day.post("/", async (c) => {
       plan_id: plan.id,
       task_id: b.taskId,
       kind: b.kind,
+      title: b.title,
       starts_at: new Date(b.startsAt).toISOString(),
       ends_at: new Date(b.endsAt).toISOString(),
     })),

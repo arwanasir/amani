@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import './App.css'
 import AuthPage from './AuthPage'
+import Commitments from './Commitments'
 import Onboarding from './Onboarding'
+import Today from './Today'
 import { getProfile } from './lib/api'
 import type { Profile } from './lib/api'
 import { supabase } from './lib/supabase'
@@ -15,6 +17,7 @@ function SignedIn({ session }: { session: Session }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [view, setView] = useState<'today' | 'commitments'>('today')
 
   useEffect(() => {
     getProfile()
@@ -48,19 +51,28 @@ function SignedIn({ session }: { session: Session }) {
 
   return (
     <main className="card">
-      <h1>Welcome to Amani</h1>
-      <p className="muted">Signed in as {session.user.email}</p>
-      <p>
-        Daily focus goal: <strong>{profile.dailyFocusGoalMin} min</strong>. Work
-        hours: {profile.workStart} to {profile.workEnd}.
+      <h1>Amani</h1>
+      <p className="muted">
+        Signed in as {session.user.email}. Daily focus goal: {profile.dailyFocusGoalMin} min.
       </p>
-      <p className="muted">Planning and focus tools arrive in the next stages.</p>
-      <div className="row">
-        <button onClick={() => setEditing(true)}>Edit profile</button>
+      <div className="nav">
+        <button className={view === 'today' ? '' : 'secondary'} onClick={() => setView('today')}>
+          Today
+        </button>
+        <button
+          className={view === 'commitments' ? '' : 'secondary'}
+          onClick={() => setView('commitments')}
+        >
+          Commitments
+        </button>
+        <button className="secondary" onClick={() => setEditing(true)}>
+          Profile
+        </button>
         <button className="secondary" onClick={signOut}>
           Sign out
         </button>
       </div>
+      {view === 'today' ? <Today profile={profile} /> : <Commitments />}
     </main>
   )
 }

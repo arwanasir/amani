@@ -191,6 +191,8 @@ export const scheduleBlocks = pgTable(
       onDelete: "set null",
     }),
     kind: blockKindEnum("kind").notNull(),
+    // Shown in the timeline; needed for one-off events with no task row (e.g. gym at 6pm).
+    title: text("title"),
     startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
     endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
   },

@@ -72,3 +72,10 @@ export function localDay(utcMs: number, tz: string): string {
   );
   return `${p.year}-${p.month}-${p.day}`;
 }
+
+/** The day to plan: today, or tomorrow once today's working hours are over. */
+export function planningDay(tz: string, workEnd: string, now: number): string {
+  const today = localDay(now, tz);
+  if (now < localToUtc(today, workEnd, tz)) return today;
+  return localDay(localToUtc(today, "12:00", tz) + 24 * HOUR, tz);
+}

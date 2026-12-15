@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Amani spike (throwaway test)",
+  "version": "0.0.1",
+  "description": "Tiny experiment: does runtime host permission + redirect work? Not the real extension.",
+  "permissions": ["declarativeNetRequestWithHostAccess", "storage"],
+  "optional_host_permissions": ["*://*.instagram.com/*"],
+  "action": { "default_popup": "popup.html" },
+  "web_accessible_resources": [
+    { "resources": ["blocked.html"], "matches": ["*://*.instagram.com/*"] }
+  ]
+}

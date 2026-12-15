@@ -33,7 +33,11 @@ const startInput = z.object({
   goal: z.string().trim().max(200).optional(),
   plannedMin: z.number().int().min(5).max(240),
 });
-const endInput = z.object({ taskDone: z.boolean().optional() });
+const endInput = z.object({
+  taskDone: z.boolean().optional(),
+  /** Reported by the browser extension (a count only). Never lowers the stored value. */
+  blockedAttempts: z.number().int().min(0).max(100_000).optional(),
+});
 
 async function json(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
   try {
@@ -100,7 +104,11 @@ focus.post("/:id/end", async (c) => {
   const now = Date.now();
   const { data, error } = await db
     .from("focus_sessions")
-    .update({ ended_at: new Date(now).toISOString(), actual_min: elapsedMin(Date.parse(row.started_at), now) })
+    .update({
+      ended_at: new Date(now).toISOString(),
+      actual_min: elapsedMin(Date.parse(row.started_at), now),
+      blocked_attempts: Math.max(row.blocked_attempts, parsed.data.blockedAttempts ?? 0),
+    })
     .eq("id", row.id)
     .eq("user_id", userId)
     .is("ended_at", null)

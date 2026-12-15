@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, endFocus, getCurrentPlan, getFocusToday, startFocus } from './lib/api'
+import { endFocusOnExtension, onExtensionMessage, pingExtension, sendFocusState } from './lib/extension'
 import type { FocusSession, FocusToday } from './lib/api'
 
 const PRESETS = [15, 25, 45, 60]
@@ -60,7 +61,7 @@ function FocusRoom({
   )
 }
 
-export default function Focus() {
+export default function Focus({ sites }: { sites: string[] }) {
   const [data, setData] = useState<FocusToday | null>(null)
   const [offset, setOffset] = useState(0)
   const [tasks, setTasks] = useState<{ id: string; title: string }[]>([])
@@ -70,6 +71,8 @@ export default function Focus() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
+  /** Version string once the browser extension has answered, otherwise null. */
+  const [extVersion, setExtVersion] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     const d = await getFocusToday()
@@ -92,6 +95,32 @@ export default function Focus() {
       })
       .catch(() => {})
   }, [])
+
+  useEffect(() => {
+    const stop = onExtensionMessage((m) => {
+      if (m.type === 'hello') setExtVersion(m.version)
+    })
+    pingExtension()
+    return stop
+  }, [])
+
+  // While a session runs, keep telling the extension. It stops blocking by itself if this page goes away.
+  const live = data?.active ?? null
+  useEffect(() => {
+    if (!live) return
+    const push = () => {
+      const plannedEnd = Date.parse(live.startedAt) + live.plannedMin * 60_000 - offset
+      sendFocusState({
+        active: true,
+        sessionId: live.id,
+        endsAt: Math.max(plannedEnd, Date.now() + 5 * 60_000), // overtime keeps extending
+        sites,
+      })
+    }
+    push()
+    const t = setInterval(push, 30_000)
+    return () => clearInterval(t)
+  }, [live, offset, sites])
 
   const fail = (err: unknown, fallback: string) =>
     setError(err instanceof ApiError && err.message !== err.code ? err.message : fallback)
@@ -120,7 +149,8 @@ export default function Focus() {
     setBusy(true)
     setError(null)
     try {
-      await endFocus(data.active.id, taskDone)
+      const blocked = await endFocusOnExtension(data.active.id)
+      await endFocus(data.active.id, taskDone, blocked ?? undefined)
       await refresh()
     } catch (err) {
       fail(err, 'Could not save the session. Please try again.')
@@ -160,6 +190,13 @@ export default function Focus() {
 
       <section className="plan">
         <h2>Start a focus session</h2>
+        <p className="muted ext-status">
+          {sites.length === 0
+            ? 'No websites chosen to block. Add some in Profile.'
+            : extVersion
+              ? `Browser extension connected. Blocking while you focus: ${sites.join(', ')}.`
+              : 'Browser extension not detected, so no sites will be blocked. The timer works without it.'}
+        </p>
         <label>
           What will you focus on? (optional)
           <input value={goal} maxLength={200} onChange={(e) => setGoal(e.target.value)} placeholder="Write the intro" />
@@ -210,7 +247,9 @@ export default function Focus() {
             {data.sessions.map((s) => (
               <li key={s.id}>
                 <span>{s.goal || titleOf(s.taskId) || 'Focus session'}</span>
-                <span className="muted">{s.actualMin ?? 0} min</span>
+                <span className="muted">
+                  {s.actualMin ?? 0} min{s.blockedAttempts > 0 ? `, ${s.blockedAttempts} blocked` : ''}
+                </span>
               </li>
             ))}
           </ul>

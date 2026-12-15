@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Blocked while you focus</title>
+    <style>
+      body { font-family: system-ui, sans-serif; text-align: center; padding: 18vh 24px 24px; color: #222; background: #fafafa; }
+      h1 { margin: 0 0 8px; }
+      p { max-width: 46ch; margin: 8px auto; line-height: 1.5; }
+      .muted { color: #666; font-size: 14px; }
+      button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid #bbb; background: #fff; cursor: pointer; }
+      button.urgent { border-color: #c62828; color: #c62828; }
+      #urgent-box { margin-top: 32px; }
+    </style>
+  </head>
+  <body>
+    <h1 id="title">Stay with it.</h1>
+    <p id="site-line"></p>
+    <p class="muted" id="count-line"></p>
+    <div id="urgent-box">
+      <p class="muted">Is something urgent, like a family emergency? You can always get through.</p>
+      <button class="urgent" id="urgent">This is urgent, let me through</button>
+    </div>
+    <script type="module" src="blocked.js"></script>
+  </body>
+</html>

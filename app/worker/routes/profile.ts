@@ -5,7 +5,7 @@ import type { AppEnv } from "../types";
 
 // Database columns are snake_case; the API speaks camelCase.
 const COLUMNS =
-  "role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy";
+  "role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy, blocked_sites";
 
 export const profile = new Hono<AppEnv>();
 profile.use(requireUser);
@@ -31,6 +31,7 @@ profile.get("/", async (c) => {
       tone: data.tone,
       dailyFocusGoalMin: data.daily_focus_goal_min,
       autonomy: data.autonomy,
+      blockedSites: (data.blocked_sites as string[] | null) ?? [],
     },
   });
 });
@@ -69,6 +70,7 @@ profile.put("/", async (c) => {
       tone: p.tone,
       daily_focus_goal_min: p.dailyFocusGoalMin,
       autonomy: p.autonomy,
+      blocked_sites: p.blockedSites,
     },
     { onConflict: "user_id" },
   );

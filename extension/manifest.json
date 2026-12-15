@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "Amani Focus Blocker",
+  "version": "0.1.0",
+  "description": "Blocks the distracting websites you chose while an Amani focus session is running. Counts blocked attempts only. Never records browsing history.",
+  "permissions": ["declarativeNetRequestWithHostAccess", "storage", "alarms"],
+  "optional_host_permissions": ["*://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://amani.arwanasir04.workers.dev/*", "http://localhost:5173/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "Amani Focus Blocker" },
+  "web_accessible_resources": [{ "resources": ["blocked.html"], "matches": ["*://*/*"] }]
+}

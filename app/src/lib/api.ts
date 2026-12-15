@@ -9,6 +9,8 @@ export type Profile = {
   tone: string
   dailyFocusGoalMin: number
   autonomy: string
+  /** Websites to block while a focus session is running (bare domains). */
+  blockedSites: string[]
 }
 
 export class ApiError extends Error {
@@ -144,8 +146,8 @@ export const getFocusToday = () => api<FocusToday>('/api/focus/today')
 export const startFocus = (input: { plannedMin: number; goal?: string; taskId?: string }) =>
   api<{ session: FocusSession }>('/api/focus/start', { method: 'POST', body: JSON.stringify(input) })
 
-export const endFocus = (id: string, taskDone: boolean) =>
+export const endFocus = (id: string, taskDone: boolean, blockedAttempts?: number) =>
   api<{ session: FocusSession }>(`/api/focus/${id}/end`, {
     method: 'POST',
-    body: JSON.stringify({ taskDone }),
+    body: JSON.stringify({ taskDone, blockedAttempts }),
   })

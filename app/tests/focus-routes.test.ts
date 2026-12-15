@@ -88,6 +88,12 @@ describe.skipIf(!configured)("focus sessions (live database)", () => {
     expect((await call("POST", "/api/focus/start", tokA, { plannedMin: 25, taskId: "nope" })).status).toBe(400);
   });
 
+  it("rejects a negative or absurd blocked-attempts count", async () => {
+    const id = crypto.randomUUID();
+    expect((await call("POST", `/api/focus/${id}/end`, tokA, { blockedAttempts: -1 })).status).toBe(400);
+    expect((await call("POST", `/api/focus/${id}/end`, tokA, { blockedAttempts: 10_000_000 })).status).toBe(400);
+  });
+
   it("refuses a task that belongs to someone else", async () => {
     const res = await call("POST", "/api/focus/start", tokA, { plannedMin: 25, taskId: taskOfB });
     expect(res.status).toBe(400);
@@ -130,10 +136,11 @@ describe.skipIf(!configured)("focus sessions (live database)", () => {
     const back = new Date(Date.now() - 30 * 60_000).toISOString();
     await admin.from("focus_sessions").update({ started_at: back }).eq("id", sessionId);
 
-    const res = await call("POST", `/api/focus/${sessionId}/end`, tokA, { taskDone: true, actualMin: 999 });
+    const res = await call("POST", `/api/focus/${sessionId}/end`, tokA, { taskDone: true, actualMin: 999, blockedAttempts: 7 });
     expect(res.status).toBe(200);
     const s = ((await res.json()) as any).session;
     expect(s.actualMin).toBe(30);
+    expect(s.blockedAttempts).toBe(7);
     expect(s.endedAt).not.toBeNull();
 
     const t = await admin.from("tasks").select("status").eq("id", taskA).single();

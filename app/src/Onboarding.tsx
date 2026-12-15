@@ -12,6 +12,8 @@ const ROLES = [
   ['other', 'Other'],
 ]
 
+const DEFAULT_SITES = ['instagram.com', 'tiktok.com', 'snapchat.com']
+
 export default function Onboarding({
   initial,
   onSaved,
@@ -29,8 +31,10 @@ export default function Onboarding({
       tone: 'friendly',
       dailyFocusGoalMin: 120,
       autonomy: 'ask_first',
+      blockedSites: DEFAULT_SITES,
     },
   )
+  const [sitesText, setSitesText] = useState((initial?.blockedSites ?? DEFAULT_SITES).join(', '))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -44,12 +48,13 @@ export default function Onboarding({
     setBusy(true)
     setError(null)
     try {
-      await saveProfile(p)
-      onSaved(p)
+      const blockedSites = sitesText.split(/[\s,;]+/).filter(Boolean)
+      await saveProfile({ ...p, blockedSites })
+      onSaved({ ...p, blockedSites })
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 400
-          ? 'Please check your answers (work end must be after work start, and the time zone must be a valid name like Africa/Addis_Ababa).'
+          ? 'Please check your answers (work end must be after work start, the time zone must be a valid name like Africa/Addis_Ababa, and blocked sites must be real website names).'
           : 'Could not save. Please try again.',
       )
     } finally {
@@ -121,6 +126,18 @@ export default function Onboarding({
             <option value="ask_first">Ask me first (recommended)</option>
             <option value="auto">Apply automatically</option>
           </select>
+        </label>
+        <label>
+          Websites to block while you focus
+          <textarea
+            rows={2}
+            value={sitesText}
+            onChange={(e) => setSitesText(e.target.value)}
+            placeholder="instagram.com, tiktok.com"
+          />
+          <span className="muted">
+            Needs the Amani browser extension. Separate sites with commas. Leave empty to block nothing.
+          </span>
         </label>
         {error && <p role="alert" className="error">{error}</p>}
         <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>

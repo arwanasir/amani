@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BLOCKED_SITES, normalizeDomains } from "./domains";
 
 export const time = z
   .string()
@@ -26,6 +27,19 @@ export const PEAK_FOCUS = ["morning", "afternoon", "evening"] as const;
 export const TONES = ["friendly", "direct", "gentle"] as const;
 export const AUTONOMY = ["ask_first", "auto"] as const;
 
+/** Websites to block while focusing. Normalised to bare domains; anything that is not a website is rejected. */
+export const blockedSites = z
+  .array(z.string().max(300))
+  .max(MAX_BLOCKED_SITES)
+  .transform((list, ctx) => {
+    const { domains, invalid } = normalizeDomains(list);
+    if (invalid.length) {
+      ctx.addIssue({ code: "custom", message: "Not a website: " + invalid.slice(0, 3).join(", ") });
+      return z.NEVER;
+    }
+    return domains;
+  });
+
 /** Body accepted by PUT /api/profile. Unknown keys are dropped. */
 export const profileInput = z
   .object({
@@ -37,6 +51,7 @@ export const profileInput = z
     tone: z.enum(TONES),
     dailyFocusGoalMin: z.number().int().min(15).max(720),
     autonomy: z.enum(AUTONOMY),
+    blockedSites: blockedSites.default([]),
   })
   .refine((p) => p.workEnd > p.workStart, {
     message: "Work end must be after work start",

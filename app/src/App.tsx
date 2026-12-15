@@ -76,7 +76,7 @@ function SignedIn({ session }: { session: Session }) {
           Sign out
         </button>
       </div>
-      {view === 'today' ? <Today profile={profile} /> : view === 'focus' ? <Focus /> : <Commitments />}
+      {view === 'today' ? <Today profile={profile} /> : view === 'focus' ? <Focus sites={profile.blockedSites} /> : <Commitments />}
     </main>
   )
 }

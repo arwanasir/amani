@@ -32,9 +32,16 @@ export default function AuthPage() {
   }
 
   return (
-    <main className="card">
-      <h1>Amani</h1>
-      <p className="muted">Plan your day. Protect your focus.</p>
+    <main className="narrow auth">
+      <div className="auth-card">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true">A</span>
+        Amani
+      </div>
+      <div>
+        <h1>{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h1>
+        <p className="muted">Plan your day. Protect your focus.</p>
+      </div>
       <form onSubmit={submit}>
         <label>
           Email
@@ -70,6 +77,7 @@ export default function AuthPage() {
       >
         {mode === 'signin' ? 'New here? Create an account' : 'Have an account? Sign in'}
       </button>
+      </div>
     </main>
   )
 }

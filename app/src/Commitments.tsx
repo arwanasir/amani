@@ -55,13 +55,16 @@ export default function Commitments() {
 
   return (
     <div className="today">
-      <h2>Fixed commitments</h2>
-      <p className="muted">Classes, meetings or anything that repeats weekly. Plans avoid them.</p>
+      <div className="page-intro">
+        <h2>Fixed commitments</h2>
+        <p className="muted">Classes, meetings or anything that repeats weekly. Plans avoid them.</p>
+      </div>
 
+      <section className="panel">
       {items === null ? (
         !error && <p className="muted">Loading...</p>
       ) : items.length === 0 ? (
-        <p className="muted">None yet.</p>
+        <p className="muted">None yet. Add your first one below.</p>
       ) : (
         <ul className="commitments">
           {items.map((c) => (
@@ -73,15 +76,17 @@ export default function Commitments() {
                   {c.daysOfWeek.map((d) => DAYS[d]).join(', ')}, {c.startTime} to {c.endTime}
                 </span>
               </span>
-              <button className="secondary" onClick={() => remove(c.id)}>
+              <button className="quiet" onClick={() => remove(c.id)}>
                 Delete
               </button>
             </li>
           ))}
         </ul>
       )}
+      </section>
 
-      <form onSubmit={submit}>
+      <form className="panel" onSubmit={submit}>
+        <h2>Add a commitment</h2>
         <label>
           Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} required />

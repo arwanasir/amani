@@ -5,7 +5,7 @@ import type { AppEnv } from "../types";
 
 // Database columns are snake_case; the API speaks camelCase.
 const COLUMNS =
-  "role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy, blocked_sites";
+  "display_name, role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy, blocked_sites";
 
 export const profile = new Hono<AppEnv>();
 profile.use(requireUser);
@@ -23,6 +23,7 @@ profile.get("/", async (c) => {
 
   return c.json({
     profile: {
+      displayName: data.display_name ?? null,
       roleType: data.role_type,
       timezone: data.timezone,
       workStart: String(data.work_start).slice(0, 5),
@@ -62,6 +63,8 @@ profile.put("/", async (c) => {
   const { error } = await c.get("db").from("profiles").upsert(
     {
       user_id: c.get("userId"),
+      // Only touch the name when the form sent one (chat onboarding sets it otherwise).
+      ...(p.displayName ? { display_name: p.displayName } : {}),
       role_type: p.roleType,
       timezone: p.timezone,
       work_start: p.workStart,

@@ -97,6 +97,7 @@ export const profiles = pgTable(
     userId: uuid("user_id")
       .primaryKey()
       .references(() => authUsers.id, { onDelete: "cascade" }),
+    displayName: text("display_name"), // what Amani calls the user
     roleType: text("role_type"), // student, teacher, employee, owner, freelancer
     timezone: text("timezone").notNull().default("UTC"),
     workStart: time("work_start").notNull().default("08:00"),
@@ -235,6 +236,25 @@ export const focusSessions = pgTable(
     blockedAttempts: integer("blocked_attempts").notNull().default(0),
   },
   () => ownRows("focus_sessions"),
+).enableRLS();
+
+/**
+ * The chat with Amani. Agent messages carry the conversation state after them, so the
+ * server needs no session memory: the last agent message says what to ask next.
+ */
+export const messages = pgTable(
+  "messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    role: text("role").notNull(), // agent | user
+    text: text("text").notNull(),
+    chips: jsonb("chips"), // quick replies offered with an agent message
+    mood: text("mood"), // avatar: idle | happy
+    state: jsonb("state"), // conversation state after this agent message
+    createdAt: createdAt(),
+  },
+  () => ownRows("messages"),
 ).enableRLS();
 
 /** Log of every agent action. Users read it; only the server writes it. */

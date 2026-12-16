@@ -1,0 +1,21 @@
+import Commitments from './Commitments'
+import Onboarding from './Onboarding'
+import type { Profile } from './lib/api'
+
+/** Editing only. Amani collects all of this by chat; this is where you correct it. */
+export default function Settings({
+  profile,
+  onSaved,
+  onDone,
+}: {
+  profile: Profile
+  onSaved: (p: Profile) => void
+  onDone: () => void
+}) {
+  return (
+    <div className="settings">
+      <Onboarding initial={profile} onSaved={onSaved} onCancel={onDone} />
+      <Commitments />
+    </div>
+  )
+}

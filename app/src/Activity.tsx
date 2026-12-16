@@ -20,13 +20,23 @@ export default function Activity() {
   const { total, kinds } = data.summary
 
   return (
-    <div>
+    <div className="today">
       <section className="plan">
         <h2>Agent activity</h2>
-        <p>
-          {total.runs} run(s), {total.tokens} tokens. Cost actually paid: {usd(total.actualCostUsd)} (free tier). Cost at
-          list price: {usd(total.listCostUsd)}.
-        </p>
+        <div className="stats">
+          <div className="tile">
+            <strong>{total.runs}</strong>
+            <span>runs</span>
+          </div>
+          <div className="tile">
+            <strong>{usd(total.actualCostUsd)}</strong>
+            <span>paid (free tier)</span>
+          </div>
+          <div className="tile">
+            <strong>{usd(total.listCostUsd)}</strong>
+            <span>at list price</span>
+          </div>
+        </div>
         <p className="muted">
           List prices are estimates. Runs without a model call (re-plans, empty praise) cost nothing.
         </p>

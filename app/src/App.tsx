@@ -3,23 +3,32 @@ import type { Session } from '@supabase/supabase-js'
 import './App.css'
 import AuthPage from './AuthPage'
 import Activity from './Activity'
-import Commitments from './Commitments'
 import Focus from './Focus'
-import Onboarding from './Onboarding'
+import Chat from './Chat'
+import Settings from './Settings'
 import Today from './Today'
 import { getProfile } from './lib/api'
 import type { Profile } from './lib/api'
 import { supabase } from './lib/supabase'
 
-const loading = <main className="card"><p className="muted">Loading...</p></main>
+const loading = <main className="narrow"><p className="muted">Loading...</p></main>
+
+type View = 'chat' | 'today' | 'focus' | 'settings' | 'activity'
+// "Plan" is the old planning screen. It stays until planning works inside the chat (next stage).
+const TABS: [View, string][] = [
+  ['chat', 'Chat'],
+  ['today', 'Plan'],
+  ['focus', 'Focus'],
+  ['settings', 'Settings'],
+  ['activity', 'Activity'],
+]
 
 /** Shown once signed in. Remounted per user (see key in App), so state never leaks between accounts. */
 function SignedIn({ session }: { session: Session }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [editing, setEditing] = useState(false)
-  const [view, setView] = useState<'today' | 'focus' | 'commitments' | 'activity'>('today')
+  const [view, setView] = useState<View>('chat')
 
   useEffect(() => {
     getProfile()
@@ -33,55 +42,57 @@ function SignedIn({ session }: { session: Session }) {
   if (!loaded) return loading
   if (failed) {
     return (
-      <main className="card">
+      <main className="narrow">
         <p className="error">Could not load your profile. Please refresh.</p>
         <button onClick={signOut}>Sign out</button>
       </main>
     )
   }
-  if (!profile || editing) {
-    return (
-      <Onboarding
-        initial={profile}
-        onSaved={(p) => {
-          setProfile(p)
-          setEditing(false)
-        }}
-      />
-    )
-  }
+  // Chat is also the onboarding: until a profile exists it is the only screen.
+  const refreshProfile = () => getProfile().then(setProfile).catch(() => setFailed(true))
 
   return (
-    <main className="card">
-      <h1>Amani</h1>
-      <p className="muted">
-        Signed in as {session.user.email}. Daily focus goal: {profile.dailyFocusGoalMin} min.
-      </p>
-      <div className="nav">
-        <button className={view === 'today' ? '' : 'secondary'} onClick={() => setView('today')}>
-          Today
-        </button>
-        <button className={view === 'focus' ? '' : 'secondary'} onClick={() => setView('focus')}>
-          Focus
-        </button>
-        <button
-          className={view === 'commitments' ? '' : 'secondary'}
-          onClick={() => setView('commitments')}
-        >
-          Commitments
-        </button>
-        <button className={view === 'activity' ? '' : 'secondary'} onClick={() => setView('activity')}>
-          Activity
-        </button>
-        <button className="secondary" onClick={() => setEditing(true)}>
-          Profile
-        </button>
-        <button className="secondary" onClick={signOut}>
-          Sign out
-        </button>
-      </div>
-      {view === 'today' ? <Today profile={profile} /> : view === 'focus' ? <Focus sites={profile.blockedSites} /> : view === 'activity' ? <Activity /> : <Commitments />}
-    </main>
+    <div className="shell">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">A</span>
+          Amani
+        </div>
+        <div className="user-actions">
+          <span className="user-email">{session.user.email}</span>
+          <button className="quiet" onClick={signOut}>
+            Sign out
+          </button>
+        </div>
+      </header>
+      {profile && (
+      <nav className="tabs" aria-label="Main">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            className={view === id ? 'tab active' : 'tab'}
+            aria-current={view === id ? 'page' : undefined}
+            onClick={() => setView(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      )}
+      <main className={view === 'chat' || !profile ? 'page page-chat' : 'page'}>
+        {!profile || view === 'chat' ? (
+          <Chat onProfileChanged={() => void refreshProfile()} />
+        ) : view === 'today' ? (
+          <Today profile={profile} />
+        ) : view === 'focus' ? (
+          <Focus sites={profile.blockedSites} />
+        ) : view === 'activity' ? (
+          <Activity />
+        ) : (
+          <Settings profile={profile} onSaved={setProfile} onDone={() => setView('chat')} />
+        )}
+      </main>
+    </div>
   )
 }
 

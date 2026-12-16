@@ -189,7 +189,7 @@ export default function Today({ profile }: { profile: Profile }) {
                   ))}
                 </div>
               )}
-              <div className="nav">
+              <div className="chips">
                 <button disabled={busy} className="secondary" onClick={() => checkIn('on_track')}>
                   On track
                 </button>
@@ -209,7 +209,7 @@ export default function Today({ profile }: { profile: Profile }) {
       )}
 
       {!current.hasApproved && (
-        <form onSubmit={submit}>
+        <form className="panel" onSubmit={submit}>
           <label>
             {plan ? 'Not right? Describe your day again' : 'Describe your day in your own words'}
             <textarea

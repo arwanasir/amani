@@ -18,9 +18,11 @@ const DEFAULT_SITES = ['instagram.com', 'tiktok.com', 'snapchat.com']
 export default function Onboarding({
   initial,
   onSaved,
+  onCancel,
 }: {
   initial: Profile | null
   onSaved: (p: Profile) => void
+  onCancel?: () => void
 }) {
   const [p, setP] = useState<Profile>(
     initial ?? {
@@ -79,87 +81,122 @@ export default function Onboarding({
   }
 
   return (
-    <main className="card">
-      <h1>Tell Amani about your day</h1>
+    <main className="narrow">
+      <div className="page-intro">
+        <h1>{initial ? 'Your profile' : 'Tell Amani about your day'}</h1>
+        <p className="muted">
+          This helps Amani plan around your hours and protect your focus. You can change it any time.
+        </p>
+      </div>
       <form onSubmit={submit}>
-        <label>
-          I am a
-          <select value={p.roleType} onChange={(e) => set('roleType', e.target.value)}>
-            {ROLES.map(([v, label]) => (
-              <option key={v} value={v}>{label}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Time zone
-          <select value={p.timezone} onChange={(e) => set('timezone', e.target.value)}>
-            {zones.map((z) => (
-              <option key={z} value={z}>{z}</option>
-            ))}
-          </select>
-        </label>
-        <div className="row">
+        <section className="panel">
+          <h2>About you</h2>
           <label>
-            Work starts
-            <input type="time" required value={p.workStart} onChange={(e) => set('workStart', e.target.value)} />
+            Name
+            <input
+              value={p.displayName ?? ''}
+              maxLength={40}
+              onChange={(e) => set('displayName', e.target.value || null)}
+            />
+            <span className="hint">What Amani calls you in the chat.</span>
           </label>
           <label>
-            Work ends
-            <input type="time" required value={p.workEnd} onChange={(e) => set('workEnd', e.target.value)} />
+            I am a
+            <select value={p.roleType} onChange={(e) => set('roleType', e.target.value)}>
+              {ROLES.map(([v, label]) => (
+                <option key={v} value={v}>{label}</option>
+              ))}
+            </select>
           </label>
-        </div>
-        <label>
-          Best time to focus
-          <select value={p.peakFocus} onChange={(e) => set('peakFocus', e.target.value)}>
-            <option value="morning">Morning</option>
-            <option value="afternoon">Afternoon</option>
-            <option value="evening">Evening</option>
-          </select>
-        </label>
-        <label>
-          Daily focus goal (minutes)
-          <input
-            type="number"
-            min={15}
-            max={720}
-            step={15}
-            required
-            value={p.dailyFocusGoalMin}
-            onChange={(e) => set('dailyFocusGoalMin', Number(e.target.value))}
-          />
-        </label>
-        <label>
-          Tone
-          <select value={p.tone} onChange={(e) => set('tone', e.target.value)}>
-            <option value="friendly">Friendly</option>
-            <option value="direct">Direct</option>
-            <option value="gentle">Gentle</option>
-          </select>
-        </label>
-        <label>
-          Plan changes
-          <select value={p.autonomy} onChange={(e) => set('autonomy', e.target.value)}>
-            <option value="ask_first">Ask me first (recommended)</option>
-            <option value="auto">Apply automatically (only when everything fits)</option>
-          </select>
-        </label>
-        <label>
-          Websites to block while you focus
-          <textarea
-            rows={2}
-            value={sitesText}
-            onChange={(e) => setSitesText(e.target.value)}
-            placeholder="instagram.com, tiktok.com"
-          />
-          <span className="muted">
-            Needs the Amani browser extension. Separate sites with commas. Leave empty to block nothing.
-          </span>
-        </label>
+          <label>
+            Time zone
+            <select value={p.timezone} onChange={(e) => set('timezone', e.target.value)}>
+              {zones.map((z) => (
+                <option key={z} value={z}>{z}</option>
+              ))}
+            </select>
+            <span className="hint">Plans use this to decide what "today" is.</span>
+          </label>
+          <label>
+            Tone for messages
+            <select value={p.tone} onChange={(e) => set('tone', e.target.value)}>
+              <option value="friendly">Friendly</option>
+              <option value="direct">Direct</option>
+              <option value="gentle">Gentle</option>
+            </select>
+          </label>
+        </section>
+
+        <section className="panel">
+          <h2>Your day</h2>
+          <div className="grid-2">
+            <label>
+              Work starts
+              <input type="time" required value={p.workStart} onChange={(e) => set('workStart', e.target.value)} />
+            </label>
+            <label>
+              Work ends
+              <input type="time" required value={p.workEnd} onChange={(e) => set('workEnd', e.target.value)} />
+            </label>
+          </div>
+          <label>
+            Best time to focus
+            <select value={p.peakFocus} onChange={(e) => set('peakFocus', e.target.value)}>
+              <option value="morning">Morning</option>
+              <option value="afternoon">Afternoon</option>
+              <option value="evening">Evening</option>
+            </select>
+          </label>
+          <label>
+            Plan changes
+            <select value={p.autonomy} onChange={(e) => set('autonomy', e.target.value)}>
+              <option value="ask_first">Ask me first (recommended)</option>
+              <option value="auto">Apply automatically (only when everything fits)</option>
+            </select>
+            <span className="hint">Anything that does not fit, or has a deadline within 24 hours, always asks you.</span>
+          </label>
+        </section>
+
+        <section className="panel">
+          <h2>Focus and blocking</h2>
+          <label>
+            Daily focus goal (minutes)
+            <input
+              type="number"
+              min={15}
+              max={720}
+              step={15}
+              required
+              value={p.dailyFocusGoalMin}
+              onChange={(e) => set('dailyFocusGoalMin', Number(e.target.value))}
+            />
+          </label>
+          <label>
+            Websites to block while you focus
+            <textarea
+              rows={2}
+              value={sitesText}
+              onChange={(e) => setSitesText(e.target.value)}
+              placeholder="instagram.com, tiktok.com"
+            />
+            <span className="hint">
+              Needs the Amani browser extension. Separate sites with commas. Leave empty to block nothing.
+            </span>
+          </label>
+        </section>
+
         {error && <p role="alert" className="error">{error}</p>}
-        <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+        <div className="row">
+          <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+          {initial && onCancel && (
+            <button type="button" className="secondary" onClick={onCancel}>
+              Back without saving
+            </button>
+          )}
+        </div>
       </form>
       {initial && (
-        <section className="plan">
+        <section className="panel">
           <h2>Delete my account and data</h2>
           <p className="muted">
             This permanently removes your account, tasks, plans, check-ins, focus sessions and activity log. It cannot be
@@ -167,7 +204,7 @@ export default function Onboarding({
           </p>
           <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} aria-label="Type DELETE to confirm" />
           {deleteError && <p role="alert" className="error">{deleteError}</p>}
-          <button className="secondary" disabled={confirmText !== 'DELETE' || deleting} onClick={removeEverything}>
+          <button className="danger" disabled={confirmText !== 'DELETE' || deleting} onClick={removeEverything}>
             {deleting ? 'Deleting...' : 'Delete everything'}
           </button>
         </section>

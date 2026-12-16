@@ -43,6 +43,7 @@ export const blockedSites = z
 /** Body accepted by PUT /api/profile. Unknown keys are dropped. */
 export const profileInput = z
   .object({
+    displayName: z.string().trim().min(1).max(40).nullish(),
     roleType: z.enum(ROLE_TYPES),
     timezone: z.string().refine(isTimezone, "Unknown timezone"),
     workStart: time,

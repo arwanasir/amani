@@ -195,8 +195,11 @@ export default function Focus({ sites }: { sites: string[] }) {
 
       <section className="plan">
         <h2>Focus today</h2>
-        <p>
-          <strong>{data.focusedMin}</strong> of {data.goalMin} minutes ({pct}%)
+        <p className="stat">
+          <strong>{data.focusedMin}</strong>
+          <span>
+            of {data.goalMin} minutes ({pct}%)
+          </span>
         </p>
         <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div style={{ width: `${pct}%` }} />
@@ -205,7 +208,7 @@ export default function Focus({ sites }: { sites: string[] }) {
 
       <section className="plan">
         <h2>Start a focus session</h2>
-        <p className="muted ext-status">
+        <p className={`pill ${extVersion && sites.length > 0 ? 'on' : ''}`}>
           {sites.length === 0
             ? 'No websites chosen to block. Add some in Profile.'
             : extVersion

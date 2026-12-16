@@ -1,6 +1,8 @@
 import { supabase } from './supabase'
 
 export type Profile = {
+  /** What Amani calls the user. Set in the chat. */
+  displayName?: string | null
   roleType: string
   timezone: string
   workStart: string
@@ -190,3 +192,26 @@ export const getRuns = () => api<RunsResponse>('/api/runs')
 
 export const deleteAccount = () =>
   api<{ ok: true }>('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) })
+
+export type ChatMessage = {
+  id: string
+  role: 'agent' | 'user'
+  text: string
+  /** Quick replies offered with an agent message. */
+  chips: string[]
+  mood: 'idle' | 'happy'
+  createdAt: string
+}
+
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
+export const getChat = () =>
+  api<{ messages: ChatMessage[]; needsProfile: boolean }>(
+    `/api/chat?tz=${encodeURIComponent(browserZone())}`,
+  )
+
+export const sendChat = (text: string) =>
+  api<{ messages: ChatMessage[]; profileChanged: boolean }>('/api/chat', {
+    method: 'POST',
+    body: JSON.stringify({ text, tz: browserZone() }),
+  })

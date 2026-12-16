@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { keepAlive } from "./keepalive";
+import { account } from "./routes/account";
 import { checkins } from "./routes/checkins";
 import { commitments } from "./routes/commitments";
 import { day } from "./routes/day";
@@ -7,6 +8,7 @@ import { focus } from "./routes/focus";
 import { plans } from "./routes/plans";
 import { praise } from "./routes/praise";
 import { profile } from "./routes/profile";
+import { runs } from "./routes/runs";
 import type { AppEnv, Bindings } from "./types";
 
 const app = new Hono<AppEnv>();
@@ -21,6 +23,8 @@ app.route("/api/commitments", commitments);
 app.route("/api/checkins", checkins);
 app.route("/api/focus", focus);
 app.route("/api/praise", praise);
+app.route("/api/account", account);
+app.route("/api/runs", runs);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

@@ -21,6 +21,8 @@ export type BuiltPlan = {
   validation: ValidationResult;
   /** True when the user must decide something (urgent task did not fit) or the validator failed. */
   flagged: boolean;
+  /** Safe to apply without asking when the user chose "auto": nothing flagged, nothing left over. */
+  autoSafe: boolean;
   explanation: string;
   titles: Map<string, string>;
 };
@@ -113,5 +115,6 @@ export function buildDayPlan(args: {
     lines.push("My own safety check found a problem with this plan, so treat it as a rough draft and check it carefully.");
   }
 
-  return { tasks, result, validation, flagged, explanation: lines.join("\n"), titles };
+  const autoSafe = !flagged && validation.ok && result.unscheduled.length === 0;
+  return { tasks, result, validation, flagged, autoSafe, explanation: lines.join("\n"), titles };
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, saveProfile } from './lib/api'
+import { ApiError, deleteAccount, saveProfile } from './lib/api'
+import { supabase } from './lib/supabase'
 import type { Profile } from './lib/api'
 
 const ROLES = [
@@ -37,11 +38,26 @@ export default function Onboarding({
   const [sitesText, setSitesText] = useState((initial?.blockedSites ?? DEFAULT_SITES).join(', '))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [confirmText, setConfirmText] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const zones = Intl.supportedValuesOf('timeZone')
   if (!zones.includes(p.timezone)) zones.unshift(p.timezone)
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) =>
     setP((prev) => ({ ...prev, [k]: v }))
+
+  async function removeEverything() {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteAccount()
+      await supabase?.auth.signOut()
+    } catch {
+      setDeleteError('Could not delete your data. Nothing was removed. Please try again.')
+      setDeleting(false)
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -124,7 +140,7 @@ export default function Onboarding({
           Plan changes
           <select value={p.autonomy} onChange={(e) => set('autonomy', e.target.value)}>
             <option value="ask_first">Ask me first (recommended)</option>
-            <option value="auto">Apply automatically</option>
+            <option value="auto">Apply automatically (only when everything fits)</option>
           </select>
         </label>
         <label>
@@ -142,6 +158,20 @@ export default function Onboarding({
         {error && <p role="alert" className="error">{error}</p>}
         <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
       </form>
+      {initial && (
+        <section className="plan">
+          <h2>Delete my account and data</h2>
+          <p className="muted">
+            This permanently removes your account, tasks, plans, check-ins, focus sessions and activity log. It cannot be
+            undone. Type DELETE to confirm.
+          </p>
+          <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} aria-label="Type DELETE to confirm" />
+          {deleteError && <p role="alert" className="error">{deleteError}</p>}
+          <button className="secondary" disabled={confirmText !== 'DELETE' || deleting} onClick={removeEverything}>
+            {deleting ? 'Deleting...' : 'Delete everything'}
+          </button>
+        </section>
+      )}
     </main>
   )
 }

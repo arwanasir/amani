@@ -42,7 +42,11 @@ export default function Today({ profile }: { profile: Profile }) {
       } else if ('noTasks' in r) {
         setNotice(r.message)
       } else {
-        setCurrent({ day: r.plan.day, plan: r.plan, blocks: r.blocks, unscheduled: r.unscheduled })
+        const auto = r.plan.status === 'approved'
+        setCurrent({ day: r.plan.day, plan: r.plan, blocks: r.blocks, unscheduled: r.unscheduled, hasApproved: auto })
+        if (auto) setNotice('Your plan was applied automatically because everything fits.')
+        else if (profile.autonomy === 'auto')
+          setNotice('Not applied automatically: something did not fit or needs your decision. Please review and approve it.')
         setText('')
       }
     } catch (err) {

@@ -44,7 +44,7 @@ day.post("/", async (c) => {
 
   const { data: prof, error: profErr } = await db
     .from("profiles")
-    .select("timezone, work_start, work_end, peak_focus")
+    .select("timezone, work_start, work_end, peak_focus, autonomy")
     .eq("user_id", userId)
     .maybeSingle();
   if (profErr) return c.json({ error: "db_error" }, 500);
@@ -188,9 +188,18 @@ day.post("/", async (c) => {
     if (e2) return c.json({ error: "db_error" }, 500);
   }
 
+  // "auto" applies a new plan only when it is completely safe: nothing flagged, nothing left over.
+  const autoApply = prof.autonomy === "auto" && built.autoSafe;
   const { data: plan, error: e3 } = await db
     .from("plans")
-    .insert({ user_id: userId, day: planDay, status: "proposed", flagged: built.flagged, explanation: built.explanation })
+    .insert({
+      user_id: userId,
+      day: planDay,
+      status: autoApply ? "approved" : "proposed",
+      approved_at: autoApply ? new Date().toISOString() : null,
+      flagged: built.flagged,
+      explanation: built.explanation,
+    })
     .select("id")
     .single();
   if (e3 || !plan) return c.json({ error: "db_error" }, 500);
@@ -219,16 +228,32 @@ day.post("/", async (c) => {
     .eq("day", planDay)
     .eq("status", "proposed")
     .neq("id", plan.id);
+  if (autoApply) {
+    // Same rule as approving by hand: only one approved plan per day.
+    await db
+      .from("plans")
+      .update({ status: "superseded" })
+      .eq("user_id", userId)
+      .eq("day", planDay)
+      .eq("status", "approved")
+      .neq("id", plan.id);
+  }
 
   await logRun(c.env, {
     ...logBase,
     status: built.flagged ? "flagged" : "ok",
-    output: { planId: plan.id, tasks: built.tasks.length, blocks: built.result.blocks.length, flagged: built.flagged },
+    output: {
+      planId: plan.id,
+      tasks: built.tasks.length,
+      blocks: built.result.blocks.length,
+      flagged: built.flagged,
+      autoApplied: autoApply,
+    },
     durationMs: Date.now() - started,
   });
 
   return c.json({
-    plan: { id: plan.id, day: planDay, status: "proposed", flagged: built.flagged, explanation: built.explanation },
+    plan: { id: plan.id, day: planDay, status: autoApply ? "approved" : "proposed", flagged: built.flagged, explanation: built.explanation },
     blocks: built.result.blocks.map((b) => ({
       kind: b.kind,
       taskId: b.taskId,

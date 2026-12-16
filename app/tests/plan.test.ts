@@ -100,3 +100,18 @@ describe("buildDayPlan with calibration", () => {
     expect(p.tasks[0]).toMatchObject({ estimateMin: 20, rawEstimateMin: 20 });
   });
 });
+
+describe("buildDayPlan autoSafe (when the autonomy dial may apply a plan without asking)", () => {
+  it("is true when everything fits", () => {
+    expect(build([pt("Report", 90), pt("Email", 10)]).autoSafe).toBe(true);
+  });
+  it("is false when an urgent task does not fit", () => {
+    const p = build([pt("Huge", 700, { deadline_date: DAY })], localToUtc(DAY, "08:00", TZ));
+    expect(p.autoSafe).toBe(false);
+  });
+  it("is false when any task is left over, even a non-urgent one", () => {
+    const p = build([pt("Long", 700)]);
+    expect(p.result.unscheduled.length).toBeGreaterThan(0);
+    expect(p.autoSafe).toBe(false);
+  });
+});

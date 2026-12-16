@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import './App.css'
 import AuthPage from './AuthPage'
+import Activity from './Activity'
 import Commitments from './Commitments'
 import Focus from './Focus'
 import Onboarding from './Onboarding'
@@ -18,7 +19,7 @@ function SignedIn({ session }: { session: Session }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [editing, setEditing] = useState(false)
-  const [view, setView] = useState<'today' | 'focus' | 'commitments'>('today')
+  const [view, setView] = useState<'today' | 'focus' | 'commitments' | 'activity'>('today')
 
   useEffect(() => {
     getProfile()
@@ -69,6 +70,9 @@ function SignedIn({ session }: { session: Session }) {
         >
           Commitments
         </button>
+        <button className={view === 'activity' ? '' : 'secondary'} onClick={() => setView('activity')}>
+          Activity
+        </button>
         <button className="secondary" onClick={() => setEditing(true)}>
           Profile
         </button>
@@ -76,7 +80,7 @@ function SignedIn({ session }: { session: Session }) {
           Sign out
         </button>
       </div>
-      {view === 'today' ? <Today profile={profile} /> : view === 'focus' ? <Focus sites={profile.blockedSites} /> : <Commitments />}
+      {view === 'today' ? <Today profile={profile} /> : view === 'focus' ? <Focus sites={profile.blockedSites} /> : view === 'activity' ? <Activity /> : <Commitments />}
     </main>
   )
 }

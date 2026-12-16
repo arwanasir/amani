@@ -170,3 +170,23 @@ export type PraiseResponse = {
 }
 
 export const getPraise = () => api<PraiseResponse>('/api/praise', { method: 'POST' })
+
+export type RunTotals = { runs: number; tokens: number; actualCostUsd: number; listCostUsd: number }
+export type RunsResponse = {
+  summary: { kinds: (RunTotals & { kind: string })[]; total: RunTotals }
+  latest: {
+    id: string
+    kind: string
+    status: string
+    model: string | null
+    inputTokens: number
+    outputTokens: number
+    listCostUsd: number
+    durationMs: number
+    createdAt: string
+  }[]
+}
+export const getRuns = () => api<RunsResponse>('/api/runs')
+
+export const deleteAccount = () =>
+  api<{ ok: true }>('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) })

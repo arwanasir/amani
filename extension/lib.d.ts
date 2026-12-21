@@ -20,3 +20,9 @@ export function nextWake(state: FocusState, now: number, overrideUntil: number):
 export function buildRules(domains: string[]): Rule[]
 export function originPatterns(domains: string[]): string[]
 export function isBlockedSite(state: FocusState, site: string): boolean
+
+export const MAX_SEEN_NUDGES: number
+export const MAX_NUDGE_CHARS: number
+export function sanitizeNudge(msg: unknown): { id: string; text: string } | null
+export function isNewNudge(seen: unknown, id: string): boolean
+export function rememberNudge(seen: unknown, id: string): string[]

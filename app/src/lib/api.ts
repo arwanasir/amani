@@ -243,5 +243,6 @@ export const sendChatAction = (
     body: JSON.stringify({ messageId, action }),
   })
 
-export const getUnreadNudges = () => api<{ count: number }>('/api/nudges/unread')
+export const getUnreadNudges = () =>
+  api<{ count: number; items?: { id: string; text: string }[] }>('/api/nudges/unread')
 export const markNudgesRead = () => api<{ ok: true }>('/api/nudges/read', { method: 'POST' })

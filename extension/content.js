@@ -24,6 +24,8 @@ window.addEventListener('message', async (e) => {
         endsAt: m.endsAt,
         sites: m.sites,
       })
+    } else if (m.type === 'nudge') {
+      await chrome.runtime.sendMessage({ type: 'nudge', id: m.id, text: m.text, origin: ORIGIN })
     } else if (m.type === 'focus-end' && typeof m.sessionId === 'string') {
       const r = await chrome.runtime.sendMessage({ type: 'focus-end', sessionId: m.sessionId })
       if (r && Number.isInteger(r.count)) post({ type: 'count', sessionId: m.sessionId, count: r.count })

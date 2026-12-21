@@ -7,15 +7,19 @@ export const nudges = new Hono<AppEnv>();
 nudges.use(requireUser);
 
 nudges.get("/unread", async (c) => {
-  const { count, error } = await c
+  // The newest few unread nudges come with the count, so the open app can hand them to the extension
+  // for a desktop notification.
+  const { data, count, error } = await c
     .get("db")
     .from("messages")
-    .select("id", { count: "exact", head: true })
+    .select("id, text", { count: "exact" })
     .eq("user_id", c.get("userId"))
     .not("nudge_key", "is", null)
-    .is("read_at", null);
+    .is("read_at", null)
+    .order("created_at", { ascending: false })
+    .limit(3);
   if (error) return c.json({ error: "db_error" }, 500);
-  return c.json({ count: count ?? 0 });
+  return c.json({ count: count ?? 0, items: (data ?? []).map((m) => ({ id: m.id as string, text: m.text as string })) });
 });
 
 nudges.post("/read", async (c) => {

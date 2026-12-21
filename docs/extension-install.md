@@ -22,6 +22,9 @@ The extension blocks the websites you chose while an Amani focus session is runn
 ## Urgent override
 If something urgent happens (for example a family emergency), press **This is urgent, let me through** on the blocked page, or **Urgent: pause blocking** in the extension popup. Blocking pauses for 15 minutes and you are taken to the site. No questions asked. Sites you did not list (for example Telegram or Slack) are never blocked.
 
+## Desktop notifications (version 0.2.0)
+While an Amani tab is open in the background, Amani's reminders and check-ins also appear as desktop notifications. Clicking one brings the Amani tab to the front. Each reminder is shown once. If you updated from 0.1.0, open `chrome://extensions` (or `edge://extensions`) and press the reload button on the extension; the browser adds the new "notifications" permission. If you never see them, check that your operating system's notifications or focus assist is not muting the browser.
+
 ## What it stores and sends
 - It stores the focus state, the sites you chose, and **a count** of blocked attempts and urgent pauses for the current session.
 - It never records which pages you open, never keeps browsing history, and never uploads anything. The blocked-attempt count is handed to the Amani page you have open, which saves the number with your focus session.
@@ -30,5 +33,6 @@ If something urgent happens (for example a family emergency), press **This is ur
 ## Honest limits
 - Desktop browsers only. Phone blocking needs native apps with operating-system permissions and is the next product phase.
 - It supports your focus, it is not a lock: you can switch it off in the browser, and the urgent button always works.
+- Notifications only arrive while an Amani tab is open (the extension has no login, so it cannot ask the server by itself). With no Amani tab open, reminders wait in the chat until you open Amani.
 - Start and stop the session from the Amani web page. If you close the Amani tab mid-session, blocking stops by itself 15 minutes after the planned end time.
 - The blocked-attempt number is reported by the extension and is not independently verified.

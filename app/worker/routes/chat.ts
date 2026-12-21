@@ -2,7 +2,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
 import { CRISIS, askName, nextTurn, openingMessage, startOnboarding } from "../chat";
+import { runIntent } from "../chat-actions";
 import { planningTurn } from "../chat-flow";
+import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
 import { MAX_REMINDER_CHARS, describeWhen, parseReminder } from "../reminder-parse";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
@@ -150,7 +152,13 @@ chat.post("/", async (c) => {
   const st = state!;
   const planning = st.mode === "refine" || (st.mode === "home" && st.stage !== "how_are_you");
   const reminder = planning ? await reminderTurn(db, userId, parsed.data.text, info.ctx.tz, st) : null;
-  const result = reminder
+  const intent = planning && !reminder ? parseIntent(parsed.data.text) : null;
+  const acted = intent
+    ? await runIntent({ env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now }, intent, st)
+    : null;
+  const result = acted
+    ? { replies: acted }
+    : reminder
     ? { replies: [reminder] }
     : planning
     ? { replies: await planningTurn({ env: c.env, db, userId, call: testHooks.call }, st as Extract<ChatState, { mode: "home" | "refine" }>, parsed.data.text) }
@@ -267,6 +275,13 @@ chat.post("/action", async (c) => {
     const { data: plan } = await db.from("plans").select("explanation").eq("id", card.planId).eq("user_id", userId).maybeSingle();
     reply = {
       text: (plan?.explanation as string | null) || card.explanation || "I put focus work where it fits your hours, kept breaks between blocks, and checked there are no overlaps.",
+      chips: [],
+      mood: "idle",
+      state: idle,
+    };
+  } else if (card.kind === "replan") {
+    reply = {
+      text: "To change this plan, tell me what to do differently, for example: move the gym to 5pm. Or tell me your day again and I'll plan it from scratch.",
       chips: [],
       mood: "idle",
       state: idle,

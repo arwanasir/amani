@@ -6,7 +6,6 @@ import Activity from './Activity'
 import Focus from './Focus'
 import Chat from './Chat'
 import Settings from './Settings'
-import Today from './Today'
 import { getProfile, getUnreadNudges } from './lib/api'
 import type { Profile } from './lib/api'
 import { sendNudge } from './lib/extension'
@@ -14,11 +13,9 @@ import { supabase } from './lib/supabase'
 
 const loading = <main className="narrow"><p className="muted">Loading...</p></main>
 
-type View = 'chat' | 'today' | 'focus' | 'settings' | 'activity'
-// "Plan" is the old planning screen. It stays until planning works inside the chat (next stage).
+type View = 'chat' | 'focus' | 'settings' | 'activity'
 const TABS: [View, string][] = [
   ['chat', 'Chat'],
-  ['today', 'Plan'],
   ['focus', 'Focus'],
   ['settings', 'Settings'],
   ['activity', 'Activity'],
@@ -102,9 +99,11 @@ function SignedIn({ session }: { session: Session }) {
       )}
       <main className={view === 'chat' || !profile ? 'page page-chat' : 'page'}>
         {!profile || view === 'chat' ? (
-          <Chat onProfileChanged={() => void refreshProfile()} onNudgesRead={() => setUnread(0)} />
-        ) : view === 'today' ? (
-          <Today profile={profile} />
+          <Chat
+            onProfileChanged={() => void refreshProfile()}
+            onNudgesRead={() => setUnread(0)}
+            onNavigate={(v) => setView(v)}
+          />
         ) : view === 'focus' ? (
           <Focus sites={profile.blockedSites} />
         ) : view === 'activity' ? (

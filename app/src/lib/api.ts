@@ -203,14 +203,19 @@ export type ChatMessage = {
   chips: string[]
   mood: 'idle' | 'happy'
   /** An inline plan with Approve / Change / Why buttons. */
-  card?: PlanCardData | null
+  card?: PlanCardData | OpenCardData | null
   /** True for proactive messages (reminders and check-ins Amani sent on its own). */
   nudge?: boolean
   createdAt: string
 }
 
+/** A button that opens another screen. */
+export type OpenCardData = { type: 'open'; view: 'focus' }
+
 export type PlanCardData = {
   type: 'plan'
+  /** "replan" cards come from a check-in or "show my plan": no Change button. */
+  kind?: 'plan' | 'replan'
   planId: string
   day: string
   flagged: boolean

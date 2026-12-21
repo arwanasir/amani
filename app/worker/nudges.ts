@@ -32,7 +32,15 @@ export type Nudge = { key: string; kind: "block_start" | "behind" | "midday" | "
 export const BLOCK_LEAD_MIN = 10;
 export const BEHIND_AFTER_MIN = 15;
 export const BEHIND_WINDOW_MIN = 120;
-export const BEHIND_NOTE = "Open the Plan tab and tap \"I'm behind\" and I'll re-plan. If it's done, ignore this.";
+export const BEHIND_NOTE = "Tap \"I'm behind\" and I'll re-plan the rest of your day, or \"All good\" if it's fine.";
+
+/** Buttons and cards that go with each kind of nudge, so a reply is one tap away. */
+export function nudgeExtras(kind: Nudge["kind"]): { chips: string[]; card: { type: "open"; view: "focus" } | null } {
+  if (kind === "behind") return { chips: ["I'm behind", "All good"], card: null };
+  if (kind === "block_start") return { chips: [], card: { type: "open", view: "focus" } };
+  if (kind === "eod") return { chips: ["How did I do?"], card: null };
+  return { chips: [], card: null };
+}
 
 const hhmm = (ms: number, tz: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
@@ -53,7 +61,7 @@ export function decideNudge(i: NudgeInput): Nudge | null {
     for (const b of i.blocks) {
       const key = `block:${b.id}`;
       if (unsent(key) && b.startsAtMs - i.nowMs <= BLOCK_LEAD_MIN * MIN && b.startsAtMs - i.nowMs > -2 * MIN) {
-        return { key, kind: "block_start", text: `"${b.title}" starts at ${hhmm(b.startsAtMs, i.tz)}. Ready? You can start a focus session in the Focus tab.` };
+        return { key, kind: "block_start", text: `"${b.title}" starts at ${hhmm(b.startsAtMs, i.tz)}. Ready? Tap the button to open the Focus Room.` };
       }
     }
     // 2. A block ended a while ago, the task is not done and there is no sign of work or a check-in.
@@ -88,7 +96,7 @@ export function decideNudge(i: NudgeInput): Nudge | null {
   const eodKey = `eod:${day}`;
   if (unsent(eodKey) && i.nowMs >= localToUtc(day, i.workEnd, i.tz) - 30 * MIN) {
     const text = hasActivity(facts)
-      ? `Wrap-up: you focused ${facts.focusedMin} min today (${facts.percentOfGoal}% of your ${facts.goalMin} min goal) and finished ${facts.tasksDone} of ${facts.tasksTotal} tasks. Open the Plan tab for a personal summary.`
+      ? `Wrap-up: you focused ${facts.focusedMin} min today (${facts.percentOfGoal}% of your ${facts.goalMin} min goal) and finished ${facts.tasksDone} of ${facts.tasksTotal} tasks. Tap "How did I do?" for a personal summary.`
       : "Wrap-up: no focus time is logged today. Tell me what's on tomorrow and I'll plan it.";
     return { key: eodKey, kind: "eod", text };
   }

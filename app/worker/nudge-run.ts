@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decideNudge, inWorkingHours, startOfLocalDayMs } from "./nudges";
+import { decideNudge, inWorkingHours, nudgeExtras, startOfLocalDayMs } from "./nudges";
 import { localDay } from "./time";
 import type { Bindings } from "./types";
 
@@ -24,11 +24,17 @@ type Prof = {
 const iso = (ms: number) => new Date(ms).toISOString();
 const t5 = (s: string) => String(s).slice(0, 5);
 
-async function deliver(db: SupabaseClient, userId: string, key: string, text: string): Promise<boolean> {
+async function deliver(
+  db: SupabaseClient,
+  userId: string,
+  key: string,
+  text: string,
+  extras: { chips: string[]; card: unknown } = { chips: [], card: null },
+): Promise<boolean> {
   const { data, error } = await db
     .from("messages")
     .upsert(
-      { user_id: userId, role: "agent", text, chips: [], mood: "idle", state: null, nudge_key: key },
+      { user_id: userId, role: "agent", text, chips: extras.chips, mood: "idle", state: null, card: extras.card, nudge_key: key },
       { onConflict: "user_id,nudge_key", ignoreDuplicates: true },
     )
     .select("id");
@@ -158,5 +164,5 @@ async function nudgeUser(db: SupabaseClient, p: Prof, nowMs: number): Promise<bo
     checkInAtMs: (checks.data ?? []).map((c) => Date.parse(c.created_at as string)),
   });
   if (!nudge) return false;
-  return deliver(db, p.user_id, nudge.key, nudge.text);
+  return deliver(db, p.user_id, nudge.key, nudge.text, nudgeExtras(nudge.kind));
 }

@@ -6,7 +6,15 @@ import { getChat, getCurrentPlan, markNudgesRead, sendChat, sendChatAction } fro
 import type { ChatMessage, CurrentPlan, PlanCardData } from './lib/api'
 
 /** The home screen: a conversation with Amani. Chips are quick replies; typing always works too. */
-export default function Chat({ onProfileChanged, onNudgesRead }: { onProfileChanged: () => void; onNudgesRead?: () => void }) {
+export default function Chat({
+  onProfileChanged,
+  onNudgesRead,
+  onNavigate,
+}: {
+  onProfileChanged: () => void
+  onNudgesRead?: () => void
+  onNavigate?: (view: 'focus') => void
+}) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -121,7 +129,14 @@ export default function Chat({ onProfileChanged, onNudgesRead }: { onProfileChan
           <div key={m.id} className={m.role === 'agent' ? (m.nudge ? 'bubble agent nudge' : 'bubble agent') : 'bubble user'}>
             {m.nudge && <span className="nudge-tag">Amani nudge</span>}
             {m.text}
-            {m.card && (
+            {m.card?.type === 'open' && (
+              <div className="plan-actions">
+                <button type="button" onClick={() => onNavigate?.(m.card && m.card.type === 'open' ? m.card.view : 'focus')}>
+                  Open Focus Room
+                </button>
+              </div>
+            )}
+            {m.card?.type === 'plan' && (
               <PlanCard
                 card={m.card}
                 current={current}
@@ -211,7 +226,9 @@ function PlanCard({
       {status === 'proposed' && (
         <div className="plan-actions">
           <button type="button" disabled={busy} onClick={() => onAct('approve')}>Approve</button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => onAct('change')}>Change</button>
+          {card.kind !== 'replan' && (
+            <button type="button" className="secondary" disabled={busy} onClick={() => onAct('change')}>Change</button>
+          )}
           <button type="button" className="secondary" disabled={busy} onClick={() => onAct('why')}>Why this?</button>
         </div>
       )}

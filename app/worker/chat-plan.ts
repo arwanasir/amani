@@ -9,6 +9,8 @@ import type { PlanBody } from "./day-service";
 
 export type PlanCard = {
   type: "plan";
+  /** "replan" cards come from a check-in: they have no Change button. */
+  kind?: "plan" | "replan";
   messageKind: "proposed" | "approved";
   planId: string;
   day: string;
@@ -20,6 +22,9 @@ export type PlanCard = {
   blocks: PlanBody["blocks"];
   unscheduled: PlanBody["unscheduled"];
 };
+
+/** A button card that opens another screen of the app. */
+export type OpenCard = { type: "open"; view: "focus" };
 
 export const SKIP_CHIP = "Skip, plan it now";
 

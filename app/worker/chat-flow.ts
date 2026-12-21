@@ -52,7 +52,7 @@ export async function planningTurn(
     const m = typeof p.fail.body.message === "string" ? p.fail.body.message : null;
     const text =
       p.fail.status === 409
-        ? "You already approved a plan for this day, so I won't replace it from here. Open the Plan tab and use a check-in if things changed."
+        ? "You already approved a plan for this day, so I won't replace it from here. Tell me if things changed, for example \"I'm behind\", and I'll re-plan."
         : (m ?? "I couldn't do that right now. Nothing was changed. Please try again in a moment.");
     return [msg(text, p.fail.status === 409 ? idle : retryState)];
   }

@@ -11,6 +11,7 @@ import {
   text,
   time,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUsers } from "drizzle-orm/supabase";
@@ -106,6 +107,8 @@ export const profiles = pgTable(
     tone: text("tone").notNull().default("friendly"),
     dailyFocusGoalMin: integer("daily_focus_goal_min").notNull().default(120),
     autonomy: autonomyEnum("autonomy").notNull().default("ask_first"),
+    // Most proactive nudges Amani may send per local day (reminders you asked for do not count).
+    maxNudgesPerDay: integer("max_nudges_per_day").notNull().default(4),
     blockedSites: text("blocked_sites").array().notNull().default(sql`'{}'`),
     createdAt: createdAt(),
   },
@@ -253,9 +256,29 @@ export const messages = pgTable(
     mood: text("mood"), // avatar: idle | happy
     state: jsonb("state"), // conversation state after this agent message
     card: jsonb("card"), // a plan card shown inside the message
+    // Set only on proactive messages (nudges). One per key, so a nudge is never sent twice.
+    nudgeKey: text("nudge_key"),
+    readAt: timestamp("read_at", { withTimezone: true }), // nudges only: null = unread
     createdAt: createdAt(),
   },
-  () => ownRows("messages"),
+  (t) => [
+    ...ownRows("messages"),
+    uniqueIndex("messages_user_nudge_key").on(t.userId, t.nudgeKey),
+  ],
+).enableRLS();
+
+/** Reminders the user asked for in chat ("remind me to call mom at 5pm"). The cron delivers them. */
+export const reminders = pgTable(
+  "reminders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    text: text("text").notNull(),
+    remindAt: timestamp("remind_at", { withTimezone: true }).notNull(),
+    status: text("status").notNull().default("pending"), // pending | sent
+    createdAt: createdAt(),
+  },
+  () => ownRows("reminders"),
 ).enableRLS();
 
 /** Log of every agent action. Users read it; only the server writes it. */

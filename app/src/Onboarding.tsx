@@ -172,6 +172,19 @@ export default function Onboarding({
             />
           </label>
           <label>
+            Most nudges per day
+            <input
+              type="number"
+              min={0}
+              max={12}
+              value={p.maxNudgesPerDay ?? 4}
+              onChange={(e) => set('maxNudgesPerDay', Number(e.target.value))}
+            />
+            <span className="hint">
+              Amani only nudges you during your working hours. 0 turns nudges off. Reminders you ask for always arrive.
+            </span>
+          </label>
+          <label>
             Websites to block while you focus
             <textarea
               rows={2}

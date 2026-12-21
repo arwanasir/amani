@@ -7,7 +7,7 @@ import Focus from './Focus'
 import Chat from './Chat'
 import Settings from './Settings'
 import Today from './Today'
-import { getProfile } from './lib/api'
+import { getProfile, getUnreadNudges } from './lib/api'
 import type { Profile } from './lib/api'
 import { supabase } from './lib/supabase'
 
@@ -29,12 +29,23 @@ function SignedIn({ session }: { session: Session }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
   const [view, setView] = useState<View>('chat')
+  const [unread, setUnread] = useState(0)
 
   useEffect(() => {
     getProfile()
       .then(setProfile)
       .catch(() => setFailed(true))
       .finally(() => setLoaded(true))
+  }, [])
+
+  // Badge on the Chat tab when Amani wrote first and the chat is not open.
+  useEffect(() => {
+    const check = () => getUnreadNudges().then((r) => setUnread(r.count)).catch(() => undefined)
+    void check()
+    const t = setInterval(() => {
+      if (!document.hidden) void check()
+    }, 60_000)
+    return () => clearInterval(t)
   }, [])
 
   const signOut = () => supabase?.auth.signOut()
@@ -75,13 +86,16 @@ function SignedIn({ session }: { session: Session }) {
             onClick={() => setView(id)}
           >
             {label}
+            {id === 'chat' && unread > 0 && view !== 'chat' && (
+              <span className="badge" aria-label={`${unread} new from Amani`}>{unread}</span>
+            )}
           </button>
         ))}
       </nav>
       )}
       <main className={view === 'chat' || !profile ? 'page page-chat' : 'page'}>
         {!profile || view === 'chat' ? (
-          <Chat onProfileChanged={() => void refreshProfile()} />
+          <Chat onProfileChanged={() => void refreshProfile()} onNudgesRead={() => setUnread(0)} />
         ) : view === 'today' ? (
           <Today profile={profile} />
         ) : view === 'focus' ? (

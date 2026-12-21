@@ -13,6 +13,8 @@ export type Profile = {
   autonomy: string
   /** Websites to block while a focus session is running (bare domains). */
   blockedSites: string[]
+  /** Most nudges Amani may send per day (0 = none). Reminders you ask for do not count. */
+  maxNudgesPerDay?: number
 }
 
 export class ApiError extends Error {
@@ -202,6 +204,8 @@ export type ChatMessage = {
   mood: 'idle' | 'happy'
   /** An inline plan with Approve / Change / Why buttons. */
   card?: PlanCardData | null
+  /** True for proactive messages (reminders and check-ins Amani sent on its own). */
+  nudge?: boolean
   createdAt: string
 }
 
@@ -238,3 +242,6 @@ export const sendChatAction = (
     method: 'POST',
     body: JSON.stringify({ messageId, action }),
   })
+
+export const getUnreadNudges = () => api<{ count: number }>('/api/nudges/unread')
+export const markNudgesRead = () => api<{ ok: true }>('/api/nudges/read', { method: 'POST' })

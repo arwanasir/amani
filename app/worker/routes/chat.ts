@@ -1,9 +1,10 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
-import { askName, nextTurn, openingMessage, startOnboarding } from "../chat";
+import { CRISIS, askName, nextTurn, openingMessage, startOnboarding } from "../chat";
 import { planningTurn } from "../chat-flow";
 import { decidePlanRow } from "../plan-decide";
+import { MAX_REMINDER_CHARS, describeWhen, parseReminder } from "../reminder-parse";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
 import type { PlanCard } from "../chat-plan";
 import type { AppEnv } from "../types";
@@ -15,6 +16,8 @@ export const chat = new Hono<AppEnv>();
 chat.use(requireUser);
 
 const PAGE = 60;
+const COLS = "id, role, text, chips, mood, state, card, nudge_key, created_at";
+const MAX_PENDING_REMINDERS = 20;
 
 type Row = {
   id: string;
@@ -24,6 +27,7 @@ type Row = {
   mood: string | null;
   state: ChatState | null;
   card: unknown;
+  nudge_key: string | null;
   created_at: string;
 };
 
@@ -34,6 +38,7 @@ const toApi = (r: Row) => ({
   chips: r.chips ?? [],
   mood: (r.mood ?? "idle") as "idle" | "happy",
   card: r.card ?? null,
+  nudge: r.nudge_key !== null,
   createdAt: r.created_at,
 });
 
@@ -64,7 +69,7 @@ async function recent(c: { get: (k: "db") => import("@supabase/supabase-js").Sup
   const { data, error } = await c
     .get("db")
     .from("messages")
-    .select("id, role, text, chips, mood, state, card, created_at")
+    .select(COLS)
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(PAGE);
@@ -92,8 +97,10 @@ chat.get("/", async (c) => {
   const rows = await recent(c, userId);
   if (!info || !rows) return c.json({ error: "db_error" }, 500);
 
-  const lastAgent = [...rows].reverse().find((r) => r.role === "agent");
-  const lastAny = rows[rows.length - 1];
+  // Proactive nudges carry no conversation state, so they must not count as "the last thing said".
+  const talk = rows.filter((r) => r.nudge_key === null);
+  const lastAgent = [...talk].reverse().find((r) => r.role === "agent");
+  const lastAny = talk[talk.length - 1];
   const open = openingMessage({
     hasProfile: info.hasProfile,
     hasName: info.hasName,
@@ -105,7 +112,7 @@ chat.get("/", async (c) => {
 
   if (open) {
     const [row] = agentRows(userId, [open], Date.now());
-    const { data, error } = await c.get("db").from("messages").insert(row!).select("id, role, text, chips, mood, state, card, created_at").single();
+    const { data, error } = await c.get("db").from("messages").insert(row!).select(COLS).single();
     if (error || !data) return c.json({ error: "db_error" }, 500);
     rows.push(data as Row);
   }
@@ -133,7 +140,7 @@ chat.post("/", async (c) => {
   const rows = await recent(c, userId);
   if (!info || !rows) return c.json({ error: "db_error" }, 500);
 
-  let state: ChatState | null = [...rows].reverse().find((r) => r.role === "agent")?.state ?? null;
+  let state: ChatState | null = [...rows].reverse().find((r) => r.role === "agent" && r.nudge_key === null)?.state ?? null;
   // Keep the conversation consistent with what is really saved.
   if (!info.hasProfile && state?.mode !== "onboarding") state = startOnboarding().state;
   else if (info.hasProfile && !info.hasName && state?.mode !== "ask_name") state = askName().state;
@@ -142,7 +149,10 @@ chat.post("/", async (c) => {
 
   const st = state!;
   const planning = st.mode === "refine" || (st.mode === "home" && st.stage !== "how_are_you");
-  const result = planning
+  const reminder = planning ? await reminderTurn(db, userId, parsed.data.text, info.ctx.tz, st) : null;
+  const result = reminder
+    ? { replies: [reminder] }
+    : planning
     ? { replies: await planningTurn({ env: c.env, db, userId, call: testHooks.call }, st as Extract<ChatState, { mode: "home" | "refine" }>, parsed.data.text) }
     : nextTurn(st, parsed.data.text, info.ctx);
   let replies = result.replies;
@@ -177,7 +187,7 @@ chat.post("/", async (c) => {
   const { data: inserted, error: insErr } = await db
     .from("messages")
     .insert([userRow, ...agentRows(userId, replies, t0 + 1)])
-    .select("id, role, text, chips, mood, state, card, created_at")
+    .select(COLS)
     .order("created_at", { ascending: true });
   if (insErr || !inserted) return c.json({ error: "db_error" }, 500);
 
@@ -273,7 +283,49 @@ chat.post("/action", async (c) => {
   const { data: inserted, error: insErr } = await db
     .from("messages")
     .insert(agentRows(userId, [reply], Date.now()))
-    .select("id, role, text, chips, mood, state, card, created_at");
+    .select(COLS);
   if (insErr || !inserted) return c.json({ error: "db_error" }, 500);
   return c.json({ messages: (inserted as Row[]).map(toApi) });
 });
+
+/**
+ * "remind me to call mom at 5pm": handled with plain rules, no model. Returns a reply, or null when
+ * the text is not a reminder request. The conversation state is kept so a plan in progress is not lost.
+ */
+async function reminderTurn(
+  db: import("@supabase/supabase-js").SupabaseClient,
+  userId: string,
+  text: string,
+  tz: string,
+  state: ChatState,
+): Promise<AgentMessage | null> {
+  if (CRISIS.test(text)) return null; // the planning turn answers these with the fixed safe reply
+  const now = Date.now();
+  const r = parseReminder(text, now, tz);
+  if (!r) return null;
+  const say = (t: string): AgentMessage => ({ text: t, chips: [], mood: "idle", state });
+  if (r.kind === "ambiguous") {
+    return say(`Do you mean the morning or the evening? Say it with am or pm, for example: remind me to ${r.what} at 5pm.`);
+  }
+  if (r.kind === "no_time") {
+    return say("When should I remind you? For example: remind me to call mom at 5pm, or in 20 minutes.");
+  }
+  const what = r.what.slice(0, MAX_REMINDER_CHARS);
+  const { count, error: ce } = await db
+    .from("reminders")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .eq("status", "pending");
+  if (ce) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
+  if ((count ?? 0) >= MAX_PENDING_REMINDERS) {
+    return say(`You already have ${MAX_PENDING_REMINDERS} reminders waiting, so I did not add this one. Wait for some to go off, then try again.`);
+  }
+  const { error } = await db.from("reminders").insert({ user_id: userId, text: what, remind_at: new Date(r.remindAtMs).toISOString() });
+  if (error) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
+  return {
+    text: `Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${what}. It will appear here in the chat within about 5 minutes of that time.`,
+    chips: [],
+    mood: "happy",
+    state,
+  };
+}

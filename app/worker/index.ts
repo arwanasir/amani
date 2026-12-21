@@ -1,11 +1,13 @@
 import { Hono } from "hono";
 import { keepAlive } from "./keepalive";
+import { runNudges } from "./nudge-run";
 import { account } from "./routes/account";
 import { chat } from "./routes/chat";
 import { checkins } from "./routes/checkins";
 import { commitments } from "./routes/commitments";
 import { day } from "./routes/day";
 import { focus } from "./routes/focus";
+import { nudges } from "./routes/nudges";
 import { plans } from "./routes/plans";
 import { praise } from "./routes/praise";
 import { profile } from "./routes/profile";
@@ -27,6 +29,7 @@ app.route("/api/praise", praise);
 app.route("/api/account", account);
 app.route("/api/runs", runs);
 app.route("/api/chat", chat);
+app.route("/api/nudges", nudges);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
@@ -38,8 +41,8 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  // Daily Cron Trigger: keeps the free Supabase project from being paused.
-  scheduled(_controller, env, ctx) {
-    ctx.waitUntil(keepAlive(env));
+  // Two Cron Triggers (see wrangler.jsonc): daily keep-alive, and nudges every 5 minutes.
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(controller.cron === "*/5 * * * *" ? runNudges(env) : keepAlive(env));
   },
 } satisfies ExportedHandler<Bindings>;

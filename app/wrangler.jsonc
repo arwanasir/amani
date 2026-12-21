@@ -14,8 +14,9 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
-	// Daily at 06:00 UTC (09:00 Addis Ababa). Keeps the free Supabase project awake.
-	"triggers": { "crons": ["0 6 * * *"] },
+	// "0 6 * * *": daily at 06:00 UTC, keeps the free Supabase project awake.
+	// "*/5 * * * *": every 5 minutes, delivers reminders and in-app nudges (2 of the 5 free triggers).
+	"triggers": { "crons": ["0 6 * * *", "*/5 * * * *"] },
 	// Public values only (safe to commit). The secret key is NOT here:
 	// set it with `npx wrangler secret put SUPABASE_SECRET_KEY`.
 	"vars": {

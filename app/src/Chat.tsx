@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Avatar from './Avatar'
 import type { AvatarMood } from './Avatar'
-import { getChat, getCurrentPlan, sendChat, sendChatAction } from './lib/api'
+import { getChat, getCurrentPlan, markNudgesRead, sendChat, sendChatAction } from './lib/api'
 import type { ChatMessage, CurrentPlan, PlanCardData } from './lib/api'
 
 /** The home screen: a conversation with Amani. Chips are quick replies; typing always works too. */
-export default function Chat({ onProfileChanged }: { onProfileChanged: () => void }) {
+export default function Chat({ onProfileChanged, onNudgesRead }: { onProfileChanged: () => void; onNudgesRead?: () => void }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -22,6 +22,28 @@ export default function Chat({ onProfileChanged }: { onProfileChanged: () => voi
       .then((r) => setMessages(r.messages))
       .then(refreshPlan)
       .catch(() => setError('Could not load the conversation. Please refresh.'))
+  }, [])
+
+  // Amani can write first (reminders, check-ins). Look for new messages every 30 s while this screen is open.
+  const busyRef = useRef(false)
+  useEffect(() => {
+    busyRef.current = busy
+  }, [busy])
+  useEffect(() => {
+    const read = () => markNudgesRead().then(() => onNudgesRead?.()).catch(() => undefined)
+    const t = setInterval(() => {
+      if (busyRef.current || document.hidden) return
+      getChat()
+        .then((r) => {
+          if (busyRef.current) return
+          setMessages((old) => (old && r.messages.length === old.length && r.messages.at(-1)?.id === old.at(-1)?.id ? old : r.messages))
+          void read()
+        })
+        .catch(() => undefined)
+    }, 30_000)
+    void read()
+    return () => clearInterval(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -96,7 +118,8 @@ export default function Chat({ onProfileChanged }: { onProfileChanged: () => voi
       <div className="chat-log" aria-live="polite">
         {!messages && !error && <p className="muted center">Amani is waking up...</p>}
         {messages?.map((m) => (
-          <div key={m.id} className={m.role === 'agent' ? 'bubble agent' : 'bubble user'}>
+          <div key={m.id} className={m.role === 'agent' ? (m.nudge ? 'bubble agent nudge' : 'bubble agent') : 'bubble user'}>
+            {m.nudge && <span className="nudge-tag">Amani nudge</span>}
             {m.text}
             {m.card && (
               <PlanCard

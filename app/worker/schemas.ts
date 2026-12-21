@@ -53,6 +53,7 @@ export const profileInput = z
     dailyFocusGoalMin: z.number().int().min(15).max(720),
     autonomy: z.enum(AUTONOMY),
     blockedSites: blockedSites.default([]),
+    maxNudgesPerDay: z.number().int().min(0).max(12).optional(),
   })
   .refine((p) => p.workEnd > p.workStart, {
     message: "Work end must be after work start",

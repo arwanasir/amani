@@ -2,6 +2,7 @@ import { normalizeDomains } from "./domains";
 import { OUT_OF_SCOPE_MESSAGES } from "./safety";
 import { profileInput } from "./schemas";
 import type { ProfileInput } from "./schemas";
+import type { ParsedTask } from "./intake";
 import { localDay } from "./time";
 
 /**
@@ -29,9 +30,11 @@ export type Draft = {
 export type ChatState =
   | { mode: "onboarding"; step: OnboardStep; draft: Draft }
   | { mode: "ask_name" }
-  | { mode: "home"; stage: "how_are_you" | "ask_today" | "idle" };
+  | { mode: "home"; stage: "how_are_you" | "ask_today" | "idle" }
+  // Waiting for an answer about a plan: tasks already read (follow-up) or null (user asked to change a plan).
+  | { mode: "refine"; original: string; tasks: ParsedTask[] | null };
 
-export type AgentMessage = { text: string; chips: string[]; mood: Mood; state: ChatState };
+export type AgentMessage = { text: string; chips: string[]; mood: Mood; state: ChatState; card?: unknown };
 
 /** What the engine knows about the user when it answers. */
 export type Ctx = {
@@ -150,7 +153,7 @@ export function parseSites(input: string): string[] | null {
 type Tone = ProfileInput["tone"];
 const asTone = (t: string): Tone => (t === "direct" || t === "gentle" ? t : "friendly");
 
-const CRISIS = /(kill myself|suicid|end my life|want to die|self.?harm|hurt myself)/i;
+export const CRISIS = /(kill myself|suicid|end my life|want to die|self.?harm|hurt myself)/i;
 
 export function localHour(now: number, tz: string): number {
   const h = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", hourCycle: "h23" })
@@ -401,15 +404,14 @@ function homeTurn(state: Extract<ChatState, { mode: "home" }>, input: string, ct
       ],
     };
   }
-  // Stage A: planning from chat is built in the next stage. Say so plainly.
+  // Free text about the day is handled by the chat route (it needs the model and the database).
   return {
     replies: [
       {
-        text:
-          "I can't plan from chat just yet, that part is coming next. For now, use the Plan tab to describe your day. Nothing you typed here was saved.",
+        text: "Tell me what's on today, in your own words, and I'll plan it.",
         chips: [],
         mood: "idle",
-        state: { mode: "home", stage: "idle" },
+        state: { mode: "home", stage: "ask_today" },
       },
     ],
   };
@@ -433,6 +435,7 @@ export function nextTurn(state: ChatState, input: string, ctx: Ctx): TurnResult 
       saveName: name,
     };
   }
+  if (state.mode === "refine") return homeTurn({ mode: "home", stage: "ask_today" }, input, ctx);
   return homeTurn(state, input, ctx);
 }
 

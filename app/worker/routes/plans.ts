@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
+import { decidePlanRow } from "../plan-decide";
 import { MIN, planningDay } from "../time";
 import type { AppEnv } from "../types";
 
@@ -103,30 +104,9 @@ plans.get("/current", async (c) => {
 async function decide(c: import("hono").Context<AppEnv>, status: "approved" | "rejected") {
   const id = c.req.param("id") ?? "";
   if (!z.uuid().safeParse(id).success) return c.json({ error: "invalid_id" }, 400);
-
-  // Only a PROPOSED plan can be decided, and only by its owner (RLS + explicit filter).
-  const { data, error } = await c
-    .get("db")
-    .from("plans")
-    .update({ status, ...(status === "approved" ? { approved_at: new Date().toISOString() } : {}) })
-    .eq("id", id)
-    .eq("user_id", c.get("userId"))
-    .eq("status", "proposed")
-    .select("id, day");
-  if (error) return c.json({ error: "db_error" }, 500);
-  if (!data || data.length === 0) return c.json({ error: "not_found_or_not_proposed" }, 404);
-
-  if (status === "approved") {
-    // A re-plan replaces the plan it was made from: only one approved plan per day.
-    await c
-      .get("db")
-      .from("plans")
-      .update({ status: "superseded" })
-      .eq("user_id", c.get("userId"))
-      .eq("day", data[0].day)
-      .eq("status", "approved")
-      .neq("id", id);
-  }
+  const r = await decidePlanRow(c.get("db"), c.get("userId"), id, status);
+  if (r === "db_error") return c.json({ error: "db_error" }, 500);
+  if (r === "not_found_or_not_proposed") return c.json({ error: "not_found_or_not_proposed" }, 404);
   return c.json({ ok: true, status });
 }
 

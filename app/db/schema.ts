@@ -252,6 +252,7 @@ export const messages = pgTable(
     chips: jsonb("chips"), // quick replies offered with an agent message
     mood: text("mood"), // avatar: idle | happy
     state: jsonb("state"), // conversation state after this agent message
+    card: jsonb("card"), // a plan card shown inside the message
     createdAt: createdAt(),
   },
   () => ownRows("messages"),

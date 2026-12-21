@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Avatar from './Avatar'
 import type { AvatarMood } from './Avatar'
-import { getChat, sendChat } from './lib/api'
-import type { ChatMessage } from './lib/api'
+import { getChat, getCurrentPlan, sendChat, sendChatAction } from './lib/api'
+import type { ChatMessage, CurrentPlan, PlanCardData } from './lib/api'
 
 /** The home screen: a conversation with Amani. Chips are quick replies; typing always works too. */
 export default function Chat({ onProfileChanged }: { onProfileChanged: () => void }) {
@@ -12,11 +12,15 @@ export default function Chat({ onProfileChanged }: { onProfileChanged: () => voi
   const [busy, setBusy] = useState(false)
   const [focused, setFocused] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [current, setCurrent] = useState<CurrentPlan | null>(null)
   const bottom = useRef<HTMLDivElement>(null)
+
+  const refreshPlan = () => getCurrentPlan().then(setCurrent).catch(() => undefined)
 
   useEffect(() => {
     getChat()
       .then((r) => setMessages(r.messages))
+      .then(refreshPlan)
       .catch(() => setError('Could not load the conversation. Please refresh.'))
   }, [])
 
@@ -42,11 +46,27 @@ export default function Chat({ onProfileChanged }: { onProfileChanged: () => voi
     setMessages((m) => [...(m ?? []), pending])
     try {
       const r = await sendChat(value)
+      await refreshPlan()
       setMessages((m) => [...(m ?? []).filter((x) => x.id !== pending.id), ...r.messages])
       if (r.profileChanged) onProfileChanged()
     } catch {
       setMessages((m) => (m ?? []).filter((x) => x.id !== pending.id))
       setText(value)
+      setError('That did not go through, so nothing changed. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function act(messageId: string, action: 'approve' | 'reject' | 'why' | 'change') {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      const r = await sendChatAction(messageId, action)
+      await refreshPlan()
+      setMessages((m) => [...(m ?? []), ...r.messages])
+    } catch {
       setError('That did not go through, so nothing changed. Please try again.')
     } finally {
       setBusy(false)
@@ -78,6 +98,14 @@ export default function Chat({ onProfileChanged }: { onProfileChanged: () => voi
         {messages?.map((m) => (
           <div key={m.id} className={m.role === 'agent' ? 'bubble agent' : 'bubble user'}>
             {m.text}
+            {m.card && (
+              <PlanCard
+                card={m.card}
+                current={current}
+                busy={busy}
+                onAct={(a) => void act(m.id, a)}
+              />
+            )}
           </div>
         ))}
         {busy && (
@@ -112,5 +140,58 @@ export default function Chat({ onProfileChanged }: { onProfileChanged: () => voi
         <button type="submit" disabled={busy || !text.trim()}>Send</button>
       </form>
     </section>
+  )
+}
+
+const fmtTime = (iso: string, tz: string) =>
+  new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: tz }).format(
+    new Date(iso),
+  )
+
+/** The plan inside the conversation. Status comes from the live current plan, so it never shows stale buttons. */
+function PlanCard({
+  card,
+  current,
+  busy,
+  onAct,
+}: {
+  card: PlanCardData
+  current: CurrentPlan | null
+  busy: boolean
+  onAct: (a: 'approve' | 'reject' | 'why' | 'change') => void
+}) {
+  const live = current?.plan?.id === card.planId ? current.plan : null
+  const status = !current ? null : live ? live.status : 'old'
+  return (
+    <div className="plan-card">
+      <div className="plan-card-head">
+        <strong>{card.day}</strong>
+        <span className={`plan-status ${status ?? ''}`}>
+          {status === 'proposed' ? 'Waiting for you' : status === 'approved' ? 'Approved' : status === 'old' ? 'Older plan' : ''}
+        </span>
+      </div>
+      {card.flagged && (
+        <p className="plan-flag" role="alert">Best effort: this plan has a problem I could not fully fix. Please check it.</p>
+      )}
+      <ul className="plan-blocks">
+        {card.blocks.map((b, i) => (
+          <li key={i} className={`blk ${b.kind}`}>
+            <time>{fmtTime(b.startsAt, card.timezone)}-{fmtTime(b.endsAt, card.timezone)}</time> {b.title}
+          </li>
+        ))}
+      </ul>
+      {card.unscheduled.length > 0 && (
+        <p className="plan-flag">
+          Did not fit: {card.unscheduled.map((u) => `${u.title} (${u.remainingMin} min)`).join(', ')}
+        </p>
+      )}
+      {status === 'proposed' && (
+        <div className="plan-actions">
+          <button type="button" disabled={busy} onClick={() => onAct('approve')}>Approve</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => onAct('change')}>Change</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => onAct('why')}>Why this?</button>
+        </div>
+      )}
+    </div>
   )
 }

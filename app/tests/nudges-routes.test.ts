@@ -146,6 +146,10 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
     await admin.from("reminders").insert({ user_id: a.id, text: "x", remind_at: new Date(Date.now() - 1000).toISOString() });
     await runNudges(env, Date.now(), [a.id]);
     expect(await unread(a.token)).toBe(1);
+    const items = ((await (await call(a.token, "/api/nudges/unread")).json()) as { items: { id: string; text: string }[] }).items;
+    expect(items).toHaveLength(1);
+    expect(items[0]!.text).toBe("Reminder: x");
+    expect(((await (await call(b.token, "/api/nudges/unread")).json()) as { items: unknown[] }).items).toEqual([]);
     await call(b.token, "/api/nudges/read", {});
     expect(await unread(a.token)).toBe(1);
     expect(await unread(b.token)).toBe(0);

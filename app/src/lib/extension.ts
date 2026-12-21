@@ -13,6 +13,8 @@ const send = (body: Record<string, unknown>) =>
   window.postMessage(appMessage(body), window.location.origin)
 
 export const pingExtension = () => send({ type: 'ping' })
+/** Asks the extension to show a reminder as a desktop notification (it shows each id once). */
+export const sendNudge = (n: { id: string; text: string }) => send({ type: 'nudge', ...n })
 export const sendFocusState = (s: FocusState) => send({ type: 'focus', ...s })
 
 /** Listens for extension messages. Returns a function that stops listening. */

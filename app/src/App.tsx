@@ -9,6 +9,7 @@ import Settings from './Settings'
 import Today from './Today'
 import { getProfile, getUnreadNudges } from './lib/api'
 import type { Profile } from './lib/api'
+import { sendNudge } from './lib/extension'
 import { supabase } from './lib/supabase'
 
 const loading = <main className="narrow"><p className="muted">Loading...</p></main>
@@ -40,11 +41,17 @@ function SignedIn({ session }: { session: Session }) {
 
   // Badge on the Chat tab when Amani wrote first and the chat is not open.
   useEffect(() => {
-    const check = () => getUnreadNudges().then((r) => setUnread(r.count)).catch(() => undefined)
+    // Also runs while this tab is in the background: that is exactly when a desktop notification helps.
+    const check = () =>
+      getUnreadNudges()
+        .then((r) => {
+          setUnread(r.count)
+          // Only when this tab is in the background: if you are looking at Amani, you see it already.
+          if (document.hidden) for (const n of r.items ?? []) sendNudge(n) // the extension shows each once
+        })
+        .catch(() => undefined)
     void check()
-    const t = setInterval(() => {
-      if (!document.hidden) void check()
-    }, 60_000)
+    const t = setInterval(() => void check(), 60_000)
     return () => clearInterval(t)
   }, [])
 

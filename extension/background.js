@@ -8,7 +8,10 @@ import {
   isBlocking,
   nextWake,
   originPatterns,
+  isNewNudge,
+  rememberNudge,
   sanitizeFocusMessage,
+  sanitizeNudge,
 } from './lib.js'
 
 const ALARM = 'amani-wake'
@@ -125,8 +128,48 @@ async function handle(msg) {
   }
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// Amani reminders as desktop notifications. The web app (while an Amani tab is open) sends each unread
+// reminder; we show it once. We keep the id and the tab to open when it is clicked, never the text.
+async function notify(msg, sender) {
+  const n = sanitizeNudge(msg)
+  if (!n) return { ok: false }
+  const { seenNudges, amaniTab } = await chrome.storage.local.get({ seenNudges: [], amaniTab: null })
+  if (sender?.tab?.id !== undefined) {
+    const origin = typeof msg.origin === 'string' && /^https?:\/\//.test(msg.origin) ? msg.origin : (amaniTab?.origin ?? '')
+    await chrome.storage.local.set({ amaniTab: { tabId: sender.tab.id, windowId: sender.tab.windowId, origin } })
+  }
+  if (!isNewNudge(seenNudges, n.id)) return { ok: true, shown: false }
+  await chrome.storage.local.set({ seenNudges: rememberNudge(seenNudges, n.id) })
+  await chrome.notifications.create(`amani-${n.id}`, {
+    type: 'basic',
+    iconUrl: 'icon128.png',
+    title: 'Amani',
+    message: n.text,
+  })
+  return { ok: true, shown: true }
+}
+
+chrome.notifications.onClicked.addListener(async (id) => {
+  chrome.notifications.clear(id)
+  const { amaniTab } = await chrome.storage.local.get({ amaniTab: null })
+  if (!amaniTab) return
+  try {
+    await chrome.tabs.update(amaniTab.tabId, { active: true })
+    await chrome.windows.update(amaniTab.windowId, { focused: true })
+  } catch {
+    // The Amani tab was closed: open Amani again.
+    if (amaniTab.origin) await chrome.tabs.create({ url: amaniTab.origin })
+  }
+})
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || typeof msg.type !== 'string') return false
+  if (msg.type === 'nudge') {
+    // Only our own content script (running on an Amani page) may send this.
+    if (sender.id !== chrome.runtime.id || !sender.tab) return false
+    enqueue(() => notify(msg, sender)).then(sendResponse, () => sendResponse({ ok: false }))
+    return true
+  }
   enqueue(() => handle(msg)).then(sendResponse, () => sendResponse({ ok: false }))
   return true // reply asynchronously
 })

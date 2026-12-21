@@ -11,7 +11,12 @@ import {
   normalizeDomain as extNormalize,
   normalizeDomains,
   originPatterns,
+  MAX_NUDGE_CHARS,
+  MAX_SEEN_NUDGES,
+  isNewNudge,
+  rememberNudge,
   sanitizeFocusMessage,
+  sanitizeNudge,
 } from "../../extension/lib.js";
 import { normalizeDomain as serverNormalize } from "../worker/domains";
 
@@ -109,5 +114,26 @@ describe("rules and permissions", () => {
     expect(isBlockedSite(state(), "instagram.com")).toBe(true);
     expect(isBlockedSite(state(), "evil.com")).toBe(false);
     expect(isBlockedSite(state(), "javascript:alert(1)")).toBe(false);
+  });
+});
+
+describe("desktop notifications for Amani reminders", () => {
+  it("accepts a clean nudge and tidies the text", () => {
+    expect(sanitizeNudge({ id: "abc", text: "  Reminder:   call mom " })).toEqual({ id: "abc", text: "Reminder: call mom" });
+  });
+  it("caps the length and rejects malformed messages", () => {
+    expect(sanitizeNudge({ id: "a", text: "x".repeat(500) })!.text).toHaveLength(MAX_NUDGE_CHARS);
+    for (const bad of [null, "x", {}, { id: "", text: "hi" }, { id: "a".repeat(65), text: "hi" }, { id: "a", text: "   " }, { id: "a", text: 5 }, { id: 1, text: "hi" }]) {
+      expect(sanitizeNudge(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+  it("shows each id once and remembers only the newest ones", () => {
+    expect(isNewNudge([], "a")).toBe(true);
+    expect(isNewNudge(["a"], "a")).toBe(false);
+    let seen: string[] = [];
+    for (let i = 0; i < MAX_SEEN_NUDGES + 5; i++) seen = rememberNudge(seen, `n${i}`);
+    expect(seen).toHaveLength(MAX_SEEN_NUDGES);
+    expect(seen.at(-1)).toBe(`n${MAX_SEEN_NUDGES + 4}`);
+    expect(isNewNudge(seen, "n0")).toBe(true); // forgotten long ago
   });
 });

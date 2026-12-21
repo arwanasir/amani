@@ -93,5 +93,25 @@ export function buildRules(domains) {
 /** Browser permission patterns covering each domain and its subdomains. */
 export const originPatterns = (domains) => domains.map((d) => `*://*.${d}/*`)
 
+/** Amani's reminders shown as desktop notifications. Never more than this many ids are remembered. */
+export const MAX_SEEN_NUDGES = 50
+export const MAX_NUDGE_CHARS = 200
+
+/** Checks a nudge sent by the web app. Returns {id, text} with a safe length, or null if malformed. */
+export function sanitizeNudge(msg) {
+  if (!msg || typeof msg !== 'object') return null
+  if (typeof msg.id !== 'string' || msg.id.length < 1 || msg.id.length > 64) return null
+  if (typeof msg.text !== 'string') return null
+  const text = msg.text.replace(/\s+/g, ' ').trim().slice(0, MAX_NUDGE_CHARS)
+  if (!text) return null
+  return { id: msg.id, text }
+}
+
+/** Each nudge is shown once: true if this id has not been shown yet. */
+export const isNewNudge = (seen, id) => Array.isArray(seen) && !seen.includes(id)
+
+/** Adds an id to the remembered list, keeping only the newest MAX_SEEN_NUDGES. */
+export const rememberNudge = (seen, id) => [...(Array.isArray(seen) ? seen : []), id].slice(-MAX_SEEN_NUDGES)
+
 /** Only an unlisted-site check: the override button may only take you to a site that is in the list. */
 export const isBlockedSite = (state, site) => normalizeDomain(site) !== null && state.sites.includes(normalizeDomain(site))

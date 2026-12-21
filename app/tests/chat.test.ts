@@ -152,9 +152,9 @@ describe("home turns", () => {
     expect(r.replies[0]!.text).toContain("crisis line");
     expect(r.saveProfile).toBeUndefined();
   });
-  it("does not pretend to plan in stage A", () => {
+  it("free text about the day is left to the planning route", () => {
     const r = nextTurn(home("ask_today"), "finish report by 3pm", ctx());
-    expect(r.replies[0]!.text).toContain("can't plan from chat just yet");
+    expect(r.replies[0]!.text).toContain("Tell me what's on today");
     expect(r.saveProfile).toBeUndefined();
   });
   it("existing user without a name: asks, then stores the name", () => {

@@ -830,3 +830,16 @@ label.day {
     animation: none !important;
   }
 }
+
+.plan-card { margin-top: 10px; padding: 10px; background: #fff; color: var(--text, #1f2937); border: 1px solid #d5dde0; border-radius: 10px; }
+.plan-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.plan-status { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #eef2f3; }
+.plan-status.approved { background: #d1fae5; }
+.plan-status.proposed { background: #fef3c7; }
+.plan-blocks { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.9rem; }
+.plan-blocks .blk.break { opacity: 0.6; }
+.plan-blocks .blk.commitment { font-style: italic; }
+.plan-blocks time { font-variant-numeric: tabular-nums; font-weight: 600; margin-right: 6px; }
+.plan-flag { margin: 8px 0 0; font-size: 0.85rem; color: #b45309; }
+.plan-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.plan-actions button { padding: 6px 12px; }

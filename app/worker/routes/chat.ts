@@ -2,8 +2,14 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
 import { askName, nextTurn, openingMessage, startOnboarding } from "../chat";
+import { planningTurn } from "../chat-flow";
+import { decidePlanRow } from "../plan-decide";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
+import type { PlanCard } from "../chat-plan";
 import type { AppEnv } from "../types";
+
+/** Tests can swap the model call; production never sets this. */
+export const testHooks: { call?: import("../intake").ModelCaller } = {};
 
 export const chat = new Hono<AppEnv>();
 chat.use(requireUser);
@@ -17,6 +23,7 @@ type Row = {
   chips: string[] | null;
   mood: string | null;
   state: ChatState | null;
+  card: unknown;
   created_at: string;
 };
 
@@ -26,6 +33,7 @@ const toApi = (r: Row) => ({
   text: r.text,
   chips: r.chips ?? [],
   mood: (r.mood ?? "idle") as "idle" | "happy",
+  card: r.card ?? null,
   createdAt: r.created_at,
 });
 
@@ -56,7 +64,7 @@ async function recent(c: { get: (k: "db") => import("@supabase/supabase-js").Sup
   const { data, error } = await c
     .get("db")
     .from("messages")
-    .select("id, role, text, chips, mood, state, created_at")
+    .select("id, role, text, chips, mood, state, card, created_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(PAGE);
@@ -73,6 +81,7 @@ function agentRows(userId: string, msgs: AgentMessage[], startMs: number) {
     chips: m.chips,
     mood: m.mood,
     state: m.state,
+    card: m.card ?? null,
     created_at: new Date(startMs + i).toISOString(),
   }));
 }
@@ -96,7 +105,7 @@ chat.get("/", async (c) => {
 
   if (open) {
     const [row] = agentRows(userId, [open], Date.now());
-    const { data, error } = await c.get("db").from("messages").insert(row!).select("id, role, text, chips, mood, state, created_at").single();
+    const { data, error } = await c.get("db").from("messages").insert(row!).select("id, role, text, chips, mood, state, card, created_at").single();
     if (error || !data) return c.json({ error: "db_error" }, 500);
     rows.push(data as Row);
   }
@@ -131,11 +140,15 @@ chat.post("/", async (c) => {
   else if (info.hasProfile && info.hasName && (!state || state.mode === "onboarding" || state.mode === "ask_name"))
     state = { mode: "home", stage: "ask_today" };
 
-  const result = nextTurn(state!, parsed.data.text, info.ctx);
+  const st = state!;
+  const planning = st.mode === "refine" || (st.mode === "home" && st.stage !== "how_are_you");
+  const result = planning
+    ? { replies: await planningTurn({ env: c.env, db, userId, call: testHooks.call }, st as Extract<ChatState, { mode: "home" | "refine" }>, parsed.data.text) }
+    : nextTurn(st, parsed.data.text, info.ctx);
   let replies = result.replies;
 
   // Save what the turn collected through the normal, validated profile rules.
-  if (result.saveProfile) {
+  if ("saveProfile" in result && result.saveProfile) {
     const { displayName, ...p } = result.saveProfile;
     const { error } = await db.from("profiles").upsert(
       {
@@ -154,7 +167,7 @@ chat.post("/", async (c) => {
       { onConflict: "user_id" },
     );
     if (error) replies = [saveFailed(state!)];
-  } else if (result.saveName) {
+  } else if ("saveName" in result && result.saveName) {
     const { error } = await db.from("profiles").update({ display_name: result.saveName }).eq("user_id", userId);
     if (error) replies = [saveFailed(state!)];
   }
@@ -164,13 +177,13 @@ chat.post("/", async (c) => {
   const { data: inserted, error: insErr } = await db
     .from("messages")
     .insert([userRow, ...agentRows(userId, replies, t0 + 1)])
-    .select("id, role, text, chips, mood, state, created_at")
+    .select("id, role, text, chips, mood, state, card, created_at")
     .order("created_at", { ascending: true });
   if (insErr || !inserted) return c.json({ error: "db_error" }, 500);
 
   return c.json({
     messages: (inserted as Row[]).map(toApi),
-    profileChanged: Boolean(result.saveProfile || result.saveName) && replies === result.replies,
+    profileChanged: "saveProfile" in result && Boolean(result.saveProfile || result.saveName) && replies === result.replies,
   });
 });
 
@@ -183,3 +196,84 @@ function saveFailed(state: ChatState): AgentMessage {
     state,
   };
 }
+
+const actionInput = z.object({
+  messageId: z.uuid(),
+  action: z.enum(["approve", "reject", "why", "change"]),
+});
+
+/**
+ * POST /api/chat/action  { messageId, action }
+ * The buttons on a plan card. The card is read from the user's own message (RLS), and approving
+ * goes through the same rule as everywhere: only a plan that is still "proposed" can be approved.
+ */
+chat.post("/action", async (c) => {
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "invalid_json" }, 400);
+  }
+  const parsed = actionInput.safeParse(body);
+  if (!parsed.success) return c.json({ error: "invalid_input" }, 400);
+
+  const userId = c.get("userId");
+  const db = c.get("db");
+  const { data: row, error } = await db
+    .from("messages")
+    .select("card")
+    .eq("id", parsed.data.messageId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) return c.json({ error: "db_error" }, 500);
+  const card = row?.card as PlanCard | null | undefined;
+  if (!card || card.type !== "plan") return c.json({ error: "not_found" }, 404);
+
+  const idle: ChatState = { mode: "home", stage: "idle" };
+  let reply: AgentMessage;
+  const { action } = parsed.data;
+
+  if (action === "approve" || action === "reject") {
+    const r = await decidePlanRow(db, userId, card.planId, action === "approve" ? "approved" : "rejected");
+    if (r === "db_error") return c.json({ error: "db_error" }, 500);
+    if (r === "not_found_or_not_proposed") {
+      reply = { text: "That plan isn't waiting for a decision any more. It was already decided or replaced.", chips: [], mood: "idle", state: idle };
+    } else if (action === "approve") {
+      reply = {
+        text: "Approved. Your plan is set. I'll keep it as it is unless you tell me you're behind or ask me to change it.",
+        chips: [],
+        mood: "happy",
+        state: idle,
+      };
+    } else {
+      reply = {
+        text: "Okay, I dropped that proposal. Nothing is scheduled from it. Tell me your day again, or what to do differently.",
+        chips: [],
+        mood: "idle",
+        state: { mode: "home", stage: "ask_today" },
+      };
+    }
+  } else if (action === "why") {
+    const { data: plan } = await db.from("plans").select("explanation").eq("id", card.planId).eq("user_id", userId).maybeSingle();
+    reply = {
+      text: (plan?.explanation as string | null) || card.explanation || "I put focus work where it fits your hours, kept breaks between blocks, and checked there are no overlaps.",
+      chips: [],
+      mood: "idle",
+      state: idle,
+    };
+  } else {
+    reply = {
+      text: "What would you like to change? Tell me in your own words, for example: move the gym to 5pm, or add a call at 2.",
+      chips: [],
+      mood: "idle",
+      state: { mode: "refine", original: card.original, tasks: null },
+    };
+  }
+
+  const { data: inserted, error: insErr } = await db
+    .from("messages")
+    .insert(agentRows(userId, [reply], Date.now()))
+    .select("id, role, text, chips, mood, state, card, created_at");
+  if (insErr || !inserted) return c.json({ error: "db_error" }, 500);
+  return c.json({ messages: (inserted as Row[]).map(toApi) });
+});

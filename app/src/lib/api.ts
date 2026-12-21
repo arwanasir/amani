@@ -200,7 +200,21 @@ export type ChatMessage = {
   /** Quick replies offered with an agent message. */
   chips: string[]
   mood: 'idle' | 'happy'
+  /** An inline plan with Approve / Change / Why buttons. */
+  card?: PlanCardData | null
   createdAt: string
+}
+
+export type PlanCardData = {
+  type: 'plan'
+  planId: string
+  day: string
+  flagged: boolean
+  explanation: string | null
+  timezone: string
+  original: string
+  blocks: Block[]
+  unscheduled: Unscheduled[]
 }
 
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -214,4 +228,13 @@ export const sendChat = (text: string) =>
   api<{ messages: ChatMessage[]; profileChanged: boolean }>('/api/chat', {
     method: 'POST',
     body: JSON.stringify({ text, tz: browserZone() }),
+  })
+
+export const sendChatAction = (
+  messageId: string,
+  action: 'approve' | 'reject' | 'why' | 'change',
+) =>
+  api<{ messages: ChatMessage[] }>('/api/chat/action', {
+    method: 'POST',
+    body: JSON.stringify({ messageId, action }),
   })

@@ -95,7 +95,7 @@ export async function checkinTurn(d: ActionDeps, state: ChatState, input: Checki
   return [say(state, `${lead}${body} ${tail}`, { card, mood: "idle" })];
 }
 
-async function openTasksToday(d: ActionDeps): Promise<{ id: string; title: string }[]> {
+export async function openTasksToday(d: ActionDeps): Promise<{ id: string; title: string }[]> {
   const day = localDay(d.now, d.tz);
   const { data: di } = await d.db
     .from("day_inputs")

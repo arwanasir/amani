@@ -38,7 +38,7 @@ export const BEHIND_NOTE = "Tap \"I'm behind\" and I'll re-plan the rest of your
 export function nudgeExtras(kind: Nudge["kind"]): { chips: string[]; card: { type: "open"; view: "focus" } | null } {
   if (kind === "behind") return { chips: ["I'm behind", "All good"], card: null };
   if (kind === "block_start") return { chips: [], card: { type: "open", view: "focus" } };
-  if (kind === "eod") return { chips: ["How did I do?"], card: null };
+  if (kind === "eod") return { chips: ["How did I do?", "Plan tomorrow"], card: null };
   return { chips: [], card: null };
 }
 

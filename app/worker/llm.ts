@@ -53,11 +53,12 @@ export async function callModel(
   apiKey: string,
   req: ModelRequest,
   fetchImpl: typeof fetch = fetch,
+  baseUrl: string = GROQ_BASE,
 ): Promise<ModelResponse> {
   const started = Date.now();
   let res: Response;
   try {
-    res = await fetchImpl(`${GROQ_BASE}/chat/completions`, {
+    res = await fetchImpl(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({

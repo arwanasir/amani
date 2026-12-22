@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireUser } from "../auth";
 import { CRISIS, askName, nextTurn, openingMessage, startOnboarding } from "../chat";
 import { runIntent } from "../chat-actions";
+import { companionTurn } from "../companion";
 import { planningTurn } from "../chat-flow";
 import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
@@ -12,7 +13,7 @@ import type { PlanCard } from "../chat-plan";
 import type { AppEnv } from "../types";
 
 /** Tests can swap the model call; production never sets this. */
-export const testHooks: { call?: import("../intake").ModelCaller } = {};
+export const testHooks: { call?: import("../intake").ModelCaller; companion?: import("../intake").ModelCaller } = {};
 
 export const chat = new Hono<AppEnv>();
 chat.use(requireUser);
@@ -156,8 +157,21 @@ chat.post("/", async (c) => {
   const acted = intent
     ? await runIntent({ env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now }, intent, st)
     : null;
+  // A friend-like reply from the model. null means: unavailable, over the daily cap, or nothing usable.
+  // (Tests that only fake the planning model skip it, so their model-call counts stay exact.)
+  const useCompanion = testHooks.call === undefined || testHooks.companion !== undefined;
+  const talked =
+    !acted && !reminder && st.mode === "home" && useCompanion && !CRISIS.test(parsed.data.text)
+      ? await companionTurn(
+          { env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now, call: testHooks.companion },
+          parsed.data.text,
+          rows.slice(-12).map((r) => ({ role: r.role as "agent" | "user", text: r.text })),
+        )
+      : null;
   const result = acted
     ? { replies: acted }
+    : talked
+    ? { replies: talked }
     : reminder
     ? { replies: [reminder] }
     : planning

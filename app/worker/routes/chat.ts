@@ -179,7 +179,7 @@ chat.post("/", async (c) => {
     : reminder
     ? { replies: [reminder] }
     : planning
-    ? { replies: await planningTurn({ env: c.env, db, userId, call: testHooks.call }, st as Extract<ChatState, { mode: "home" | "refine" }>, parsed.data.text) }
+    ? { replies: await planningTurn({ env: c.env, db, userId, call: testHooks.call, demo: c.get("demo") }, st as Extract<ChatState, { mode: "home" | "refine" }>, parsed.data.text) }
     : nextTurn(st, parsed.data.text, info.ctx);
   let replies = result.replies;
   if (talked && "simple" in talked && replies.length > 0) {

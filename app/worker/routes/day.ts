@@ -27,7 +27,7 @@ day.post("/", async (c) => {
   const parsedBody = body.safeParse(raw);
   if (!parsedBody.success) return c.json({ error: "invalid_input" }, 400);
   const text = parsedBody.data.text;
-  const d = { env: c.env, db: c.get("db"), userId: c.get("userId") };
+  const d = { env: c.env, db: c.get("db"), userId: c.get("userId"), demo: c.get("demo") };
 
   const p = await prepareDay(d);
   if ("fail" in p) return c.json(p.fail.body, p.fail.status as 400);

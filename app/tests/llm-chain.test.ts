@@ -36,8 +36,8 @@ describe("provider chain", () => {
   it("asks Gemini first and reports the real model and all output tokens", async () => {
     const f = fake(ok("hello"));
     const r = await chainCaller(env, { fetchImpl: f.fetchImpl })(req);
-    expect(r).toMatchObject({ text: "hello", model: "gemini-3.6-flash", failed: [], outputTokens: 10 });
-    expect(f.seen).toEqual([{ model: "gemini-3.6-flash", host: "generativelanguage.googleapis.com", key: "Bearer gemini-key" }]);
+    expect(r).toMatchObject({ text: "hello", model: "gemini-3.5-flash-lite", failed: [], outputTokens: 10 });
+    expect(f.seen).toEqual([{ model: "gemini-3.5-flash-lite", host: "generativelanguage.googleapis.com", key: "Bearer gemini-key" }]);
   });
 
   it("moves to Groq qwen, then gpt-oss-20b, on 429, bad request, empty reply or network error", async () => {
@@ -51,7 +51,7 @@ describe("provider chain", () => {
     const f = fake(bad(429), bad(503), ok("last"));
     const r = await chainCaller(env, { fetchImpl: f.fetchImpl })(req);
     expect(r.model).toBe("openai/gpt-oss-20b");
-    expect(r.failed).toEqual(["gemini-3.6-flash: http_429", "qwen/qwen3.8-27b: http_503"]);
+    expect(r.failed).toEqual(["gemini-3.5-flash-lite: http_429", "qwen/qwen3.8-27b: http_503"]);
   });
 
   it("throws, naming every model, when all fail", async () => {
@@ -66,8 +66,8 @@ describe("provider chain", () => {
       expect(f.seen[0]!.host).toBe("api.groq.com");
     }
     const f = fake(ok("x"));
-    await chainCaller({ ...env, GEMINI_MODEL: "gemini-3.5-flash-lite" }, { timezone: "Africa/Addis_Ababa", fetchImpl: f.fetchImpl })(req);
-    expect(f.seen[0]!.model).toBe("gemini-3.5-flash-lite");
+    await chainCaller({ ...env, GEMINI_MODEL: "gemini-3.6-flash" }, { timezone: "Africa/Addis_Ababa", fetchImpl: f.fetchImpl })(req);
+    expect(f.seen[0]!.model).toBe("gemini-3.6-flash");
     expect(freeGeminiAllowed("Asia/Dubai")).toBe(true);
   });
 

@@ -5,7 +5,7 @@ import type { ModelRequest, ModelResponse, ToolSpec } from "./llm";
 import type { Bindings } from "./types";
 
 export const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
-export const DEFAULT_GEMINI_MODEL = "gemini-3.6-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 /** Gemini may spend part of the output budget on thinking, so it gets more room than the Groq models. */
 const GEMINI_MAX_TOKENS = 2000;
 

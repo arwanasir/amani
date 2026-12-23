@@ -11,7 +11,7 @@ export type Bindings = {
   GROQ_API_KEY: string;
   /**
    * Google Gemini free tier, tried first for chat. Without it the chat starts with Groq.
-   * GEMINI_API_KEY is a Cloudflare secret; GEMINI_MODEL is optional (default gemini-3.6-flash).
+   * GEMINI_API_KEY is a Cloudflare secret; GEMINI_MODEL is optional (default gemini-3.5-flash-lite).
    */
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;

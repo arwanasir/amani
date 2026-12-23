@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayOfWeek, localDay, localToUtc, roundDown, roundUp } from "../worker/time";
+import { dayOfWeek, localDay, localToUtc, roundDown, roundUp, sentence } from "../worker/time";
 
 describe("localToUtc", () => {
   it("Addis Ababa is UTC+3 all year", () => {
@@ -45,4 +45,8 @@ describe("rounding", () => {
     expect(roundDown(9, 5)).toBe(5);
     expect(roundDown(10, 5)).toBe(10);
   });
+});
+
+it("ends a reminder text with one mark, never two", () => {
+  expect([sentence("Drink water!"), sentence("call mom"), sentence("why? ")]).toEqual(["Drink water!", "call mom.", "why?"]);
 });

@@ -13,6 +13,9 @@ const e = process.env;
 const configured = Boolean(e.SUPABASE_URL && e.SUPABASE_PUBLISHABLE_KEY && e.SUPABASE_SECRET_KEY);
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
 
+/** 10:00 UTC today: outside the midday and end-of-day checks, so the result does not depend on when the tests run. */
+const quietNow = () => new Date().setUTCHours(10, 0, 0, 0);
+
 describe.skipIf(!configured)("reminders and nudges (live database)", () => {
   const env = {
     SUPABASE_URL: e.SUPABASE_URL!,
@@ -75,7 +78,8 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
 
   it("a reminder is set from chat with no model call, delivered once, and badge + read work", async (ctx) => {
     if (!ready) ctx.skip();
-    const u = await makeUser();
+    // No proactive nudges: only the reminder matters here (reminders ignore that limit).
+    const u = await makeUser({ max_nudges_per_day: 0 });
     await call(u.token, "/api/chat");
     await say(u.token, "Okay"); // how are you -> ask_today
     const r = await say(u.token, "remind me to call mom in 20 minutes");
@@ -120,7 +124,7 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
     if (!ready) ctx.skip();
     const on = await makeUser();
     const off = await makeUser({ max_nudges_per_day: 0 });
-    const now = Date.now();
+    const now = quietNow();
     for (const u of [on, off]) {
       const { data: plan } = await admin.from("plans").insert({ user_id: u.id, day: localDay(now, "UTC"), status: "approved" }).select("id").single();
       const { data: task } = await admin.from("tasks").insert({ user_id: u.id, title: "Physics report", estimate_min: 60 }).select("id").single();
@@ -148,7 +152,7 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
       created.push(data.user.id);
       ids.push(data.user.id);
     }
-    const now = Date.now();
+    const now = quietNow();
     await admin.from("profiles").insert(ids.map((id) => ({
       user_id: id, display_name: "Sara", role_type: "student", timezone: "UTC", work_start: "00:00", work_end: "23:59",
       peak_focus: "morning", tone: "friendly", daily_focus_goal_min: 120, autonomy: "ask_first", blocked_sites: [],
@@ -191,7 +195,7 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
 
   it("a user cannot read or clear another user's badge", async (ctx) => {
     if (!ready) ctx.skip();
-    const a = await makeUser();
+    const a = await makeUser({ max_nudges_per_day: 0 });
     const b = await makeUser();
     await admin.from("reminders").insert({ user_id: a.id, text: "x", remind_at: new Date(Date.now() - 1000).toISOString() });
     await runNudges(env, Date.now(), [a.id]);

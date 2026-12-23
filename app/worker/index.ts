@@ -6,9 +6,11 @@ import { chat } from "./routes/chat";
 import { checkins } from "./routes/checkins";
 import { commitments } from "./routes/commitments";
 import { day } from "./routes/day";
+import { days } from "./routes/days";
 import { demo } from "./routes/demo";
 import { facts } from "./routes/facts";
 import { focus } from "./routes/focus";
+import { home } from "./routes/home";
 import { nudges } from "./routes/nudges";
 import { plans } from "./routes/plans";
 import { praise } from "./routes/praise";
@@ -34,6 +36,8 @@ app.route("/api/chat", chat);
 app.route("/api/nudges", nudges);
 app.route("/api/demo", demo);
 app.route("/api/facts", facts);
+app.route("/api/home", home);
+app.route("/api/days", days);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

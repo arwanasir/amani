@@ -3,6 +3,25 @@ import { MIN, planningDay } from "./time";
 
 const FALLBACK_TITLE = { task: "Task", break: "Break", commitment: "Fixed commitment" } as const;
 
+/** The blocks of one plan in time order, or null when the query failed. */
+export async function loadBlocks(db: SupabaseClient, userId: string, planId: string) {
+  const { data, error } = await db
+    .from("schedule_blocks")
+    .select("id, kind, task_id, title, starts_at, ends_at")
+    .eq("user_id", userId)
+    .eq("plan_id", planId)
+    .order("starts_at");
+  if (error) return null;
+  return (data ?? []).map((b) => ({
+    id: b.id as string,
+    kind: b.kind as "task" | "break" | "commitment",
+    taskId: b.task_id as string | null,
+    title: (b.title as string | null) ?? FALLBACK_TITLE[b.kind as keyof typeof FALLBACK_TITLE],
+    startsAt: new Date(b.starts_at as string).toISOString(),
+    endsAt: new Date(b.ends_at as string).toISOString(),
+  }));
+}
+
 /**
  * The newest proposed or approved plan for the day being planned, with its blocks, plus any
  * task that is not fully scheduled (so nothing is ever hidden from the user).
@@ -39,21 +58,8 @@ export async function loadCurrentPlan(db: SupabaseClient, userId: string): Promi
   const hasApproved = (appr ?? []).length > 0;
   if (!plan) return { http: 200, json: { day, plan: null, hasApproved } };
 
-  const { data: rows, error: be } = await db
-    .from("schedule_blocks")
-    .select("kind, task_id, title, starts_at, ends_at")
-    .eq("user_id", userId)
-    .eq("plan_id", plan.id)
-    .order("starts_at");
-  if (be) return { http: 500, json: { error: "db_error" } };
-
-  const blocks = (rows ?? []).map((b) => ({
-    kind: b.kind as "task" | "break" | "commitment",
-    taskId: b.task_id as string | null,
-    title: (b.title as string | null) ?? FALLBACK_TITLE[b.kind as keyof typeof FALLBACK_TITLE],
-    startsAt: new Date(b.starts_at as string).toISOString(),
-    endsAt: new Date(b.ends_at as string).toISOString(),
-  }));
+  const blocks = await loadBlocks(db, userId, plan.id as string);
+  if (!blocks) return { http: 500, json: { error: "db_error" } };
 
   // Tasks from the newest day input that have less scheduled time than their estimate.
   const { data: di } = await db

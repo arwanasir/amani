@@ -1,15 +1,18 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
-import { CRISIS, askName, nextTurn, openingMessage, startOnboarding } from "../chat";
+import { CRISIS, askName, dayPart, nextTurn, openingMessage, startOnboarding } from "../chat";
+import { loadCurrentPlan } from "../current-plan";
+import { briefing } from "../home";
+import type { HomeBlock } from "../home";
 import { runIntent } from "../chat-actions";
-import { SIMPLE_MODE_LINE, companionTurn } from "../companion";
+import { SIMPLE_MODE_LINE, companionTurn, hhmmLocal } from "../companion";
 import { planningTurn } from "../chat-flow";
 import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
 import { logRun, ruleRun, settingsRun } from "../runs";
 import { MAX_REMINDER_CHARS, describeWhen, parseReminder, resolveMeridiem } from "../reminder-parse";
-import { sentence } from "../time";
+import { localDay, sentence } from "../time";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
 import type { PlanCard } from "../chat-plan";
 import type { AppEnv } from "../types";
@@ -127,6 +130,14 @@ chat.get("/", async (c) => {
   });
 
   if (open) {
+    // With a plan for today, greet with what is on it rather than asking how you feel.
+    if (open.state?.mode === "home" && open.state.stage === "how_are_you") {
+      const current = await loadCurrentPlan(c.get("db"), userId);
+      const { day, plan, blocks } = current.json as { day?: string; plan?: { status: "approved" | "proposed" } | null; blocks?: HomeBlock[] };
+      const { tz, name, now } = info.ctx;
+      const text = plan && day === localDay(now, tz) ? briefing(blocks ?? [], plan.status, { name, part: dayPart(now, tz) }, now, (ms) => hhmmLocal(ms, tz)) : null;
+      if (text) Object.assign(open, { text, chips: [], state: { mode: "home", stage: "idle" } });
+    }
     const [row] = agentRows(userId, [open], Date.now());
     const { data, error } = await c.get("db").from("messages").insert(row!).select(COLS).single();
     if (error || !data) return c.json({ error: "db_error" }, 500);
@@ -318,6 +329,9 @@ chat.post("/action", async (c) => {
         mood: "happy",
         state: idle,
       };
+    } else if ((await loadCurrentPlan(db, userId)).json.hasApproved) {
+      // Turning down a re-plan leaves the approved plan in force, so say that instead of asking for the day again.
+      reply = { text: "Okay, I dropped that change. Your plan stays as it was.", chips: [], mood: "idle", state: idle };
     } else {
       reply = {
         text: "Okay, I dropped that proposal. Nothing is scheduled from it. Tell me your day again, or what to do differently.",

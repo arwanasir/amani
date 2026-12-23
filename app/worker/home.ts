@@ -20,15 +20,14 @@ export type PlanChange = {
 /** Smaller shifts are only rounding, not worth asking about. */
 const MOVED_AFTER_MIN = 5;
 
-/** The first block of each task that has not ended yet, else its first block. */
+/** Each task's next block still to start; else the one running now; else its first. */
 function startsByTask(blocks: HomeBlock[], nowMs: number): Map<string, HomeBlock> {
   const out = new Map<string, HomeBlock>();
   const sorted = [...blocks].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  for (const open of [true, false]) {
+  const wanted = [(b: HomeBlock) => Date.parse(b.startsAt) > nowMs, (b: HomeBlock) => Date.parse(b.endsAt) > nowMs, () => true];
+  for (const match of wanted) {
     for (const b of sorted) {
-      if (b.kind !== "task" || !b.taskId || out.has(b.taskId)) continue;
-      if (open && Date.parse(b.endsAt) <= nowMs) continue;
-      out.set(b.taskId, b);
+      if (b.kind === "task" && b.taskId && !out.has(b.taskId) && match(b)) out.set(b.taskId, b);
     }
   }
   return out;
@@ -77,6 +76,28 @@ export function nextWatch(input: NudgeInput, reminder: { text: string; remindAtM
     return { at: new Date(t).toISOString(), kind: n.kind, title: block?.title ?? null };
   }
   return reminder ? { at: new Date(Math.max(reminder.remindAtMs, nowMs)).toISOString(), kind: "reminder", title: reminder.text } : null;
+}
+
+/**
+ * The greeting when a plan already exists: what is on now or next, instead of "how are you?".
+ * Null when nothing is left, so the normal greeting is used.
+ */
+export function briefing(
+  blocks: HomeBlock[],
+  status: "approved" | "proposed",
+  who: { name: string | null; part: string },
+  nowMs: number,
+  hhmm: (ms: number) => string,
+): string | null {
+  const left = blocks.filter((b) => b.kind === "task" && Date.parse(b.endsAt) > nowMs).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  const first = left[0];
+  if (!first) return null;
+  const hello = `Good ${who.part}${who.name ? `, ${who.name}` : ""}.`;
+  if (status === "proposed") return `${hello} Your plan is waiting for your OK.`;
+  const tasks = new Set(left.map((b) => b.taskId ?? b.title)).size;
+  const now = Date.parse(first.startsAt) <= nowMs;
+  const next = now ? `Right now it is "${first.title}", until ${hhmm(Date.parse(first.endsAt))}.` : `Next is "${first.title}" at ${hhmm(Date.parse(first.startsAt))}.`;
+  return `${hello} ${tasks === 1 ? "One task is" : `${tasks} tasks are`} left today. ${next}`;
 }
 
 export type ActionRow = { kind: string; status: string; input: unknown; output: unknown };

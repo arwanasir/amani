@@ -230,7 +230,7 @@ export function systemPrompt(f: Facts): string {
 
 const msg = (text: string, over: Partial<AgentMessage> = {}): AgentMessage => ({ text, chips: [], mood: "idle", state: idle, ...over });
 
-const hhmmLocal = (ms: number, tz: string) =>
+export const hhmmLocal = (ms: number, tz: string) =>
   new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(ms));
 
 async function gatherFacts(d: CompanionDeps): Promise<Facts | null> {

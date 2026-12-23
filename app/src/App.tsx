@@ -5,6 +5,7 @@ import AuthPage from './AuthPage'
 import Activity from './Activity'
 import Focus from './Focus'
 import Chat from './Chat'
+import Home from './Home'
 import Settings from './Settings'
 import { getFocusToday, getProfile, getUnreadNudges, resetDemo } from './lib/api'
 import type { Profile } from './lib/api'
@@ -13,12 +14,14 @@ import { supabase } from './lib/supabase'
 
 const loading = <main className="narrow"><p className="muted">Loading...</p></main>
 
-type View = 'chat' | 'focus' | 'settings' | 'activity'
-const TABS: [View, string][] = [
-  ['chat', 'Chat'],
-  ['focus', 'Focus'],
-  ['settings', 'Settings'],
-  ['activity', 'Activity'],
+/** "conversation" is the full message history, opened from the Today screen. */
+type View = 'today' | 'conversation' | 'focus' | 'settings' | 'activity'
+/** Rail items with their 24px line icons. */
+const TABS: [View, string, string][] = [
+  ['today', 'Today', 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'],
+  ['focus', 'Focus', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
+  ['activity', 'Activity', 'M3 12h4l3-7 4 14 3-7h4'],
+  ['settings', 'Settings', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'],
 ]
 
 /** Shown once signed in. Remounted per user (see key in App), so state never leaks between accounts. */
@@ -26,7 +29,7 @@ function SignedIn({ session }: { session: Session }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [view, setView] = useState<View>('chat')
+  const [view, setView] = useState<View>('today')
   const [unread, setUnread] = useState(0)
 
   useEffect(() => {
@@ -45,7 +48,7 @@ function SignedIn({ session }: { session: Session }) {
       .catch(() => undefined) // no profile yet, or offline
   }, [])
 
-  // Badge on the Chat tab when Amani wrote first and the chat is not open.
+  // Badge on the Today item when Amani wrote first and that screen is not open.
   useEffect(() => {
     // Also runs while this tab is in the background: that is exactly when a desktop notification helps.
     const check = () =>
@@ -111,38 +114,53 @@ function SignedIn({ session }: { session: Session }) {
           </button>
         </div>
       )}
-      {profile && (
-      <nav className="tabs" aria-label="Main">
-        {TABS.map(([id, label]) => (
-          <button
-            key={id}
-            className={view === id ? 'tab active' : 'tab'}
-            aria-current={view === id ? 'page' : undefined}
-            onClick={() => setView(id)}
-          >
-            {label}
-            {id === 'chat' && unread > 0 && view !== 'chat' && (
-              <span className="badge" aria-label={`${unread} new from Amani`}>{unread}</span>
-            )}
-          </button>
-        ))}
-      </nav>
-      )}
-      <main className={view === 'chat' || !profile ? 'page page-chat' : 'page'}>
-        {!profile || view === 'chat' ? (
-          <Chat
-            onProfileChanged={() => void refreshProfile()}
-            onNudgesRead={() => setUnread(0)}
-            onNavigate={(v) => setView(v)}
-          />
-        ) : view === 'focus' ? (
-          <Focus sites={profile.blockedSites} />
-        ) : view === 'activity' ? (
-          <Activity />
-        ) : (
-          <Settings demo={demo} profile={profile} onSaved={setProfile} onDone={() => setView('chat')} />
+      <div className={profile ? 'frame' : 'frame solo'}>
+        {profile && (
+          <nav className="rail" aria-label="Main">
+            {TABS.map(([id, label, icon]) => (
+              <button
+                key={id}
+                className={view === id || (id === 'today' && view === 'conversation') ? 'rail-item active' : 'rail-item'}
+                aria-current={view === id ? 'page' : undefined}
+                onClick={() => setView(id)}
+              >
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d={icon} /></svg>
+                <span>{label}</span>
+                {id === 'today' && unread > 0 && view !== 'today' && (
+                  <span className="badge" aria-label={`${unread} new from Amani`}>{unread}</span>
+                )}
+              </button>
+            ))}
+          </nav>
         )}
-      </main>
+        <main className={!profile || view === 'conversation' ? 'page page-chat' : view === 'today' ? 'page page-today' : 'page page-narrow'}>
+          {!profile || view === 'conversation' ? (
+            <>
+              {profile && (
+                <button type="button" className="link back" onClick={() => setView('today')}>← Back to today</button>
+              )}
+              <Chat
+                onProfileChanged={() => void refreshProfile()}
+                onNudgesRead={() => setUnread(0)}
+                onNavigate={(v) => setView(v)}
+              />
+            </>
+          ) : view === 'today' ? (
+            <Home
+              onProfileChanged={() => void refreshProfile()}
+              onNudgesRead={() => setUnread(0)}
+              onFocus={() => setView('focus')}
+              onConversation={() => setView('conversation')}
+            />
+          ) : view === 'focus' ? (
+            <Focus sites={profile.blockedSites} />
+          ) : view === 'activity' ? (
+            <Activity />
+          ) : (
+            <Settings demo={demo} profile={profile} onSaved={setProfile} onDone={() => setView('today')} />
+          )}
+        </main>
+      </div>
     </div>
   )
 }

@@ -27,6 +27,8 @@ export type ModelRequest = {
   toolChoice?: "auto" | "required" | "none";
   temperature?: number;
   maxTokens?: number;
+  /** Only sent when set (Gemini's thinking models). */
+  reasoningEffort?: "minimal" | "low" | "medium" | "high";
 };
 
 export type ModelResponse = {
@@ -37,6 +39,9 @@ export type ModelResponse = {
   latencyMs: number;
   /** Rate-limit headers the provider sent back (names and values are not secret). */
   rateLimit: Record<string, string>;
+  /** Which model really answered, and which ones failed before it (set by the chain). */
+  model?: string;
+  failed?: string[];
 };
 
 export class ModelError extends Error {
@@ -68,7 +73,9 @@ export async function callModel(
         tool_choice: req.tools ? (req.toolChoice ?? "auto") : undefined,
         temperature: req.temperature ?? 0,
         max_tokens: req.maxTokens ?? 1024,
+        reasoning_effort: req.reasoningEffort,
       }),
+      signal: AbortSignal.timeout(20_000),
     });
   } catch {
     throw new ModelError("network_error", null);
@@ -93,14 +100,15 @@ export async function callModel(
 
   const data = (await res.json()) as {
     choices?: { message?: { content?: string | null; tool_calls?: ToolCall[] } }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number };
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
   };
   const msg = data.choices?.[0]?.message;
   return {
     text: msg?.content ?? null,
     toolCalls: msg?.tool_calls ?? [],
     inputTokens: data.usage?.prompt_tokens ?? 0,
-    outputTokens: data.usage?.completion_tokens ?? 0,
+    // Thinking tokens are billed as output but may only show up in the total.
+    outputTokens: Math.max(data.usage?.completion_tokens ?? 0, (data.usage?.total_tokens ?? 0) - (data.usage?.prompt_tokens ?? 0)),
     latencyMs: Date.now() - started,
     rateLimit,
   };

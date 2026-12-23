@@ -19,7 +19,7 @@ async function render() {
   }
   $('sites').textContent = state.sites.length
     ? `Sites: ${state.sites.join(', ')}`
-    : 'No sites chosen. Add them in your Amani Profile.'
+    : 'No sites chosen. Add them in your Amani Settings.'
   $('counts').textContent = `Blocked attempts: ${s.count}. Urgent pauses used: ${s.overrides}.`
 
   if (state.sites.length === 0) {

@@ -210,7 +210,7 @@ export type ChatMessage = {
 }
 
 /** A button that opens another screen. */
-export type OpenCardData = { type: 'open'; view: 'focus' }
+export type OpenCardData = { type: 'open'; view: 'focus'; auto?: boolean }
 
 export type PlanCardData = {
   type: 'plan'
@@ -250,4 +250,7 @@ export const sendChatAction = (
 
 export const getUnreadNudges = () =>
   api<{ count: number; items?: { id: string; text: string }[] }>('/api/nudges/unread')
+export const resetDemo = () =>
+  api<{ ok: true }>('/api/demo/reset', { method: 'POST', body: JSON.stringify({ confirm: 'RESET', tz: browserZone() }) })
+
 export const markNudgesRead = () => api<{ ok: true }>('/api/nudges/read', { method: 'POST' })

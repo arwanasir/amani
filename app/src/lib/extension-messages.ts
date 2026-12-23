@@ -14,6 +14,7 @@ export type FocusState = {
 export type ExtensionMessage =
   | { type: 'hello'; version: string }
   | { type: 'count'; sessionId: string; count: number }
+  | { type: 'status'; granted: boolean; blocking: boolean }
 
 /** Window message shape sent to the extension. */
 export const appMessage = (body: Record<string, unknown>) => ({ source: APP, ...body })
@@ -28,6 +29,9 @@ export function parseExtensionMessage(
   const m = data as Record<string, unknown>
   if (m.source !== EXT) return null
   if (m.type === 'hello' && typeof m.version === 'string') return { type: 'hello', version: m.version }
+  if (m.type === 'status' && typeof m.granted === 'boolean' && typeof m.blocking === 'boolean') {
+    return { type: 'status', granted: m.granted, blocking: m.blocking }
+  }
   if (
     m.type === 'count' &&
     typeof m.sessionId === 'string' &&

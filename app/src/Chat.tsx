@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Avatar from './Avatar'
 import type { AvatarMood } from './Avatar'
+import { primeSound } from './lib/alert'
 import { getChat, getCurrentPlan, markNudgesRead, sendChat, sendChatAction } from './lib/api'
 import type { ChatMessage, CurrentPlan, PlanCardData } from './lib/api'
 
@@ -61,6 +62,7 @@ export default function Chat({
   async function send(raw: string) {
     const value = raw.trim()
     if (!value || busy || !messages) return
+    primeSound() // lets the "time is up" sound play if this message starts a focus session
     setBusy(true)
     setError(null)
     setText('')
@@ -79,6 +81,7 @@ export default function Chat({
       await refreshPlan()
       setMessages((m) => [...(m ?? []).filter((x) => x.id !== pending.id), ...r.messages])
       if (r.profileChanged) onProfileChanged()
+      if (r.messages.some((m) => m.card?.type === 'open' && m.card.auto)) onNavigate?.('focus')
     } catch {
       setMessages((m) => (m ?? []).filter((x) => x.id !== pending.id))
       setText(value)

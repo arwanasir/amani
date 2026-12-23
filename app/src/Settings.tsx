@@ -4,17 +4,19 @@ import type { Profile } from './lib/api'
 
 /** Editing only. Amani collects all of this by chat; this is where you correct it. */
 export default function Settings({
+  demo,
   profile,
   onSaved,
   onDone,
 }: {
+  demo?: boolean
   profile: Profile
   onSaved: (p: Profile) => void
   onDone: () => void
 }) {
   return (
     <div className="settings">
-      <Onboarding initial={profile} onSaved={onSaved} onCancel={onDone} />
+      <Onboarding demo={demo} initial={profile} onSaved={onSaved} onCancel={onDone} />
       <Commitments />
     </div>
   )

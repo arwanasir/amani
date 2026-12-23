@@ -3,6 +3,7 @@ import { OUT_OF_SCOPE_MESSAGES } from "./safety";
 import { profileInput } from "./schemas";
 import type { ProfileInput } from "./schemas";
 import type { ParsedTask } from "./intake";
+import type { PendingReminder } from "./reminder-parse";
 import { localDay } from "./time";
 
 /**
@@ -27,12 +28,13 @@ export type Draft = {
   dailyFocusGoalMin?: number;
 };
 
-export type ChatState =
+export type ChatState = { pendingReminder?: PendingReminder } & (
   | { mode: "onboarding"; step: OnboardStep; draft: Draft }
   | { mode: "ask_name" }
   | { mode: "home"; stage: "how_are_you" | "ask_today" | "idle" }
   // Waiting for an answer about a plan: tasks already read (follow-up) or null (user asked to change a plan).
-  | { mode: "refine"; original: string; tasks: ParsedTask[] | null };
+  | { mode: "refine"; original: string; tasks: ParsedTask[] | null }
+);
 
 export type AgentMessage = { text: string; chips: string[]; mood: Mood; state: ChatState; card?: unknown };
 

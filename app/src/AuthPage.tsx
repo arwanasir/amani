@@ -64,6 +64,13 @@ export default function AuthPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        {mode === 'signup' && (
+          <p className="muted">
+            You must be 18 or older. Amani uses free AI services: your messages, name, tasks and schedule are sent
+            to them, and the provider may review them and use them to improve its products. Please do not type
+            anything sensitive.
+          </p>
+        )}
         {notice && <p role="status" className="muted">{notice}</p>}
         {error && <p role="alert" className="error">{error}</p>}
         <button type="submit" disabled={busy}>

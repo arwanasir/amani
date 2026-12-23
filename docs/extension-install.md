@@ -13,7 +13,7 @@ The extension blocks the websites you chose while an Amani focus session is runn
 5. Pin it: click the puzzle-piece icon, then the pin next to **Amani Focus Blocker**.
 
 ## Use
-1. Sign in to Amani and open **Profile**. Check the list under "Websites to block while you focus". Save.
+1. Sign in to Amani and open **Settings**. Check the list under "Websites to block while you focus". Save.
 2. Open the **Focus** tab. It should say "Browser extension connected".
 3. Start a focus session. The first time, click the extension icon and press **Allow blocking for my sites**. Your browser asks for permission for those sites only.
 4. While the session runs, opening a listed site shows a "Blocked" page instead.

@@ -10,7 +10,7 @@ import { CRISIS, parseGoal, parseHours, parseName, parseTone } from "./chat";
 export type Intent =
   | { kind: "checkin"; status: "behind" | "on_track" | "done_early" }
   | { kind: "finished"; what: string }
-  | { kind: "start_focus" }
+  | { kind: "start_focus"; minutes?: number; goal?: string }
   | { kind: "summary" }
   | { kind: "show_plan" }
   | { kind: "set_goal"; minutes: number }
@@ -41,6 +41,13 @@ export function parseDays(text: string): number[] | null {
 }
 
 
+const LEAD = "(?:(?:please|can you|could you|let'?s|i want to|i wanna|help me) )?";
+const UNIT = "(m|min|mins|minute|minutes|h|hr|hrs|hour|hours)";
+const TAIL = "(?: (?:on|to) (.{1,100}?))?(?: (?:now|please))?";
+/** "focus for 25 minutes (on the report)" and "start a 25 minute focus session". */
+const FOCUS_FOR = new RegExp(`^${LEAD}(?:(?:start|begin) )?(?:a )?focus(?: session| mode| timer)?(?: now)? (?:for|of) (\\d{1,3}|an|one) ?${UNIT}${TAIL}$`, "i");
+const FOCUS_LONG = new RegExp(`^${LEAD}(?:(?:start|begin) )?(?:a |an )?(\\d{1,3}|one)[ -]?${UNIT}[ -]focus(?: session| timer| block)?${TAIL}$`, "i");
+
 export function parseIntent(raw: string): Intent | null {
   if (CRISIS.test(raw)) return null;
   const text = clean(raw);
@@ -60,6 +67,14 @@ export function parseIntent(raw: string): Intent | null {
   const fin = t.match(/^(?:i(?:'ve| have)? )?(?:finished|completed|done with|done|did) (?:the |my )?(.{2,80})$/);
   if (fin && !/early$/.test(t) && !/^(it|that|this|everything|all)$/.test(fin[1]!.trim())) {
     return { kind: "finished", what: fin[1]!.trim() };
+  }
+
+  const timed = text.match(FOCUS_FOR) ?? text.match(FOCUS_LONG);
+  if (timed) {
+    const n = /^\d+$/.test(timed[1]!) ? Number(timed[1]) : 1;
+    const minutes = timed[2]!.toLowerCase().startsWith("h") ? n * 60 : n;
+    const goal = timed[3]?.trim();
+    return { kind: "start_focus", minutes, ...(goal ? { goal } : {}) };
   }
 
   if (/^(start|begin|open|go to|take me to)( a| my| the)? (focus|focus session|focus room|focus mode)( now)?$/.test(t) || /^let'?s focus$/.test(t) || /^i want to focus$/.test(t)) {

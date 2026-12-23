@@ -7,10 +7,32 @@ import { HOUR, MIN, localDay, localToUtc } from "./time";
  */
 export type ParsedReminder =
   | { kind: "ok"; what: string; remindAtMs: number }
-  | { kind: "ambiguous"; what: string }
+  | { kind: "ambiguous"; what: string; pending: PendingReminder }
   | { kind: "no_time"; what: string };
 
 export const MAX_REMINDER_CHARS = 200;
+
+/** A reminder waiting for "am or pm?". `day` is set only when the user named the day (tomorrow). */
+export type PendingReminder = { what: string; hour: number; minute: number; day: string | null };
+
+const nextDay = (day: string, tz: string) => localDay(localToUtc(day, "12:00", tz) + 24 * HOUR, tz);
+const clockText = (h: number, m: number) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+
+const MERIDIEM = /^\s*(?:at\s+)?(?:(\d{1,2})(?::([0-5]\d))?\s*)?(?:(?:in the\s+)?(morning|evening|afternoon)|(am|pm|a\.m\.|p\.m\.))(?:\s+please)?\s*[.!]?\s*$/i;
+
+/** Completes a pending reminder from a short answer like "am", "9pm" or "in the morning". Rules only. */
+export function resolveMeridiem(text: string, p: PendingReminder, nowMs: number, tz: string): { what: string; remindAtMs: number } | null {
+  const m = MERIDIEM.exec(text);
+  if (!m) return null;
+  const pm = m[3] ? m[3].toLowerCase() !== "morning" : m[4]!.toLowerCase().startsWith("p");
+  const hour = m[1] ? Number(m[1]) : p.hour;
+  const minute = m[1] ? Number(m[2] ?? 0) : p.minute;
+  if (hour < 1 || hour > 12) return null;
+  const at24 = clockText((hour % 12) + (pm ? 12 : 0), minute);
+  let day = p.day ?? localDay(nowMs, tz);
+  if (localToUtc(day, at24, tz) <= nowMs) day = nextDay(day, tz);
+  return { what: p.what || "that", remindAtMs: localToUtc(day, at24, tz) };
+}
 
 const REL = /\bin\s+(\d{1,3})\s*(minutes?|mins?|hours?|hrs?|h|m)\b/i;
 const ABS = /\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.)?(?![\d:])/i;
@@ -68,7 +90,8 @@ export function parseReminder(text: string, nowMs: number, tz: string): ParsedRe
     return { kind: "no_time", what };
   } else if (hour >= 1 && hour <= 12) {
     // "at 5" or "at 5:30": morning or evening? Do not guess. ("at 14:00" and "at 00:30" are clear.)
-    return { kind: "ambiguous", what };
+    const day = tomorrow ? nextDay(localDay(nowMs, tz), tz) : null;
+    return { kind: "ambiguous", what, pending: { what, hour, minute, day } };
   }
 
   const today = localDay(nowMs, tz);

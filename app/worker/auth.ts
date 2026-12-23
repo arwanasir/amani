@@ -29,6 +29,8 @@ export const requireUser = createMiddleware<AppEnv>(async (c, next) => {
   if (error || !userId) return c.json({ error: "invalid_token" }, 401);
 
   c.set("userId", userId);
+  // app_metadata can only be written with the server key or in the SQL editor, never by the user.
+  c.set("demo", (data.claims.app_metadata as { demo?: unknown } | undefined)?.demo === true);
   c.set("db", db);
   await next();
 });

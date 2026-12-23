@@ -17,13 +17,15 @@ window.addEventListener('message', async (e) => {
     if (m.type === 'ping') {
       await hello()
     } else if (m.type === 'focus') {
-      await chrome.runtime.sendMessage({
+      const r = await chrome.runtime.sendMessage({
         type: 'focus',
         active: m.active,
         sessionId: m.sessionId,
         endsAt: m.endsAt,
         sites: m.sites,
       })
+      // Only two yes/no facts, so the page never claims blocking that is not really on.
+      if (r && typeof r.granted === 'boolean') post({ type: 'status', granted: r.granted, blocking: r.blocking === true })
     } else if (m.type === 'nudge') {
       await chrome.runtime.sendMessage({ type: 'nudge', id: m.id, text: m.text, origin: ORIGIN })
     } else if (m.type === 'focus-end' && typeof m.sessionId === 'string') {

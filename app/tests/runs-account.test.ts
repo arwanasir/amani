@@ -94,7 +94,9 @@ describe.skipIf(!configured)("runs and account (live database)", () => {
     const body = (await res.json()) as { summary: { total: { runs: number; tokens: number } }; latest: unknown[] };
     expect(body.summary.total).toMatchObject({ runs: 2, tokens: 165 });
     expect(body.latest).toHaveLength(2);
-    expect(JSON.stringify(body)).not.toContain("999");
+    // Token counts, not a text search: a random ID can contain "999".
+    const tokens = (body.latest as { inputTokens: number; outputTokens: number }[]).flatMap((r) => [r.inputTokens, r.outputTokens]);
+    expect(tokens).not.toContain(999);
   });
 
   it("account: refuses without the typed confirmation and deletes nothing", async () => {

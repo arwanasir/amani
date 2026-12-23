@@ -80,7 +80,12 @@ async function handle(msg) {
         ...(fresh ? { count: 0, overrides: 0, overrideUntil: 0 } : {}),
       })
       await sync()
-      return { ok: true }
+      const after = await load()
+      return {
+        ok: true,
+        granted: await hasPermission(after.state.sites),
+        blocking: isBlocking(after.state, Date.now(), after.overrideUntil),
+      }
     }
 
     case 'focus-end': {

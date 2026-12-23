@@ -9,6 +9,7 @@ import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
 import { logRun, ruleRun, settingsRun } from "../runs";
 import { MAX_REMINDER_CHARS, describeWhen, parseReminder, resolveMeridiem } from "../reminder-parse";
+import { sentence } from "../time";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
 import type { PlanCard } from "../chat-plan";
 import type { AppEnv } from "../types";
@@ -403,7 +404,7 @@ async function reminderTurn(
   const { error } = await db.from("reminders").insert({ user_id: userId, text: what, remind_at: new Date(r.remindAtMs).toISOString() });
   if (error) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
   return {
-    ...say(`Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${what}. It will appear here in the chat within about 5 minutes of that time.`, { mood: "happy" }),
+    ...say(`Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${sentence(what)} It will appear here in the chat within about 5 minutes of that time.`, { mood: "happy" }),
     set: { text: what, remindAt: new Date(r.remindAtMs).toISOString() },
   };
 }

@@ -79,3 +79,6 @@ export function planningDay(tz: string, workEnd: string, now: number): string {
   if (now < localToUtc(today, workEnd, tz)) return today;
   return localDay(localToUtc(today, "12:00", tz) + 24 * HOUR, tz);
 }
+
+/** Ends a user's own words with exactly one punctuation mark. */
+export const sentence = (text: string) => (/[.!?]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);

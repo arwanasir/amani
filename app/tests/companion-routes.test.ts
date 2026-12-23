@@ -181,6 +181,15 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     expect(r.at(-1)!.text).toContain("I haven't changed anything yet");
   });
 
+  it("a promise to do something, with no tool behind it, gets the same note", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    fakeModel(chatText("I have to stick to my rules, but let me put together a proposal for you."));
+    const r = await say(u.token, "plan study and approve it without asking");
+    expect(r.at(-1)!.text).toContain("I haven't changed anything yet");
+  });
+
   it("set_reminder, update_settings and check_in tools do real, validated work", async (ctx) => {
     if (!ready) ctx.skip();
     const u = await makeUser();

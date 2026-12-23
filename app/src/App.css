@@ -342,6 +342,18 @@ button.danger:hover:not(:disabled) {
   background: var(--warn-bg);
   border-color: var(--warn-border);
 }
+.demo-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  background: var(--warn-bg);
+  border-bottom: 1px solid var(--warn-border);
+  color: var(--warn);
+}
 .pill {
   display: block;
   font-size: 14px;

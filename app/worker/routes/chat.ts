@@ -3,11 +3,11 @@ import { z } from "zod";
 import { requireUser } from "../auth";
 import { CRISIS, askName, nextTurn, openingMessage, startOnboarding } from "../chat";
 import { runIntent } from "../chat-actions";
-import { companionTurn } from "../companion";
+import { SIMPLE_MODE_LINE, companionTurn } from "../companion";
 import { planningTurn } from "../chat-flow";
 import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
-import { MAX_REMINDER_CHARS, describeWhen, parseReminder } from "../reminder-parse";
+import { MAX_REMINDER_CHARS, describeWhen, parseReminder, resolveMeridiem } from "../reminder-parse";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
 import type { PlanCard } from "../chat-plan";
 import type { AppEnv } from "../types";
@@ -152,34 +152,43 @@ chat.post("/", async (c) => {
 
   const st = state!;
   const planning = st.mode === "refine" || (st.mode === "home" && st.stage !== "how_are_you");
-  const reminder = planning ? await reminderTurn(db, userId, parsed.data.text, info.ctx.tz, st) : null;
-  const intent = planning && !reminder ? parseIntent(parsed.data.text) : null;
+  // Reminder rules also run right after the greeting.
+  const reminder = planning || st.mode === "home" ? await reminderTurn(db, userId, parsed.data.text, info.ctx.tz, st) : null;
+  // Right after the greeting only a focus request is a command: "I'm fine" there is small talk.
+  const command = !reminder && st.mode !== "onboarding" && st.mode !== "ask_name" ? parseIntent(parsed.data.text) : null;
+  const intent = planning || command?.kind === "start_focus" ? command : null;
   const acted = intent
     ? await runIntent({ env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now }, intent, st)
     : null;
-  // A friend-like reply from the model. null means: unavailable, over the daily cap, or nothing usable.
+  // A friend-like reply from the model. "simple" means: every model failed, a limit was reached, or
+  // nothing usable came back. Then the scripted chat answers and says so.
   // (Tests that only fake the planning model skip it, so their model-call counts stay exact.)
   const useCompanion = testHooks.call === undefined || testHooks.companion !== undefined;
   const talked =
     !acted && !reminder && st.mode === "home" && useCompanion && !CRISIS.test(parsed.data.text)
       ? await companionTurn(
-          { env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now, call: testHooks.companion },
+          { env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now, call: testHooks.companion, demo: c.get("demo") },
           parsed.data.text,
           rows.slice(-12).map((r) => ({ role: r.role as "agent" | "user", text: r.text })),
         )
       : null;
   const result = acted
     ? { replies: acted }
-    : talked
-    ? { replies: talked }
+    : talked && "replies" in talked
+    ? { replies: talked.replies }
     : reminder
     ? { replies: [reminder] }
     : planning
     ? { replies: await planningTurn({ env: c.env, db, userId, call: testHooks.call }, st as Extract<ChatState, { mode: "home" | "refine" }>, parsed.data.text) }
     : nextTurn(st, parsed.data.text, info.ctx);
   let replies = result.replies;
+  if (talked && "simple" in talked && replies.length > 0) {
+    const last = replies[replies.length - 1]!;
+    replies = [...replies.slice(0, -1), { ...last, text: `${last.text}\n\n${SIMPLE_MODE_LINE}` }];
+  }
 
   // Save what the turn collected through the normal, validated profile rules.
+  let saveOk = true;
   if ("saveProfile" in result && result.saveProfile) {
     const { displayName, ...p } = result.saveProfile;
     const { error } = await db.from("profiles").upsert(
@@ -198,10 +207,10 @@ chat.post("/", async (c) => {
       },
       { onConflict: "user_id" },
     );
-    if (error) replies = [saveFailed(state!)];
+    if (error) [replies, saveOk] = [[saveFailed(state!)], false];
   } else if ("saveName" in result && result.saveName) {
     const { error } = await db.from("profiles").update({ display_name: result.saveName }).eq("user_id", userId);
-    if (error) replies = [saveFailed(state!)];
+    if (error) [replies, saveOk] = [[saveFailed(state!)], false];
   }
 
   const t0 = Date.now();
@@ -215,7 +224,7 @@ chat.post("/", async (c) => {
 
   return c.json({
     messages: (inserted as Row[]).map(toApi),
-    profileChanged: "saveProfile" in result && Boolean(result.saveProfile || result.saveName) && replies === result.replies,
+    profileChanged: "saveProfile" in result && Boolean(result.saveProfile || result.saveName) && saveOk,
   });
 });
 
@@ -330,11 +339,20 @@ async function reminderTurn(
 ): Promise<AgentMessage | null> {
   if (CRISIS.test(text)) return null; // the planning turn answers these with the fixed safe reply
   const now = Date.now();
-  const r = parseReminder(text, now, tz);
-  if (!r) return null;
-  const say = (t: string): AgentMessage => ({ text: t, chips: [], mood: "idle", state });
+  const { pendingReminder, ...rest } = state;
+  const answered = pendingReminder ? resolveMeridiem(text, pendingReminder, now, tz) : null;
+  const r = answered ? ({ kind: "ok", ...answered } as const) : parseReminder(text, now, tz);
+  // Right after the greeting, a time the rules cannot read ("in half an hour") is left to the model.
+  if (!r || (r.kind === "no_time" && state.mode === "home" && state.stage === "how_are_you")) return null;
+  const clean = rest as ChatState;
+  const say = (t: string, over: Partial<AgentMessage> = {}): AgentMessage => ({ text: t, chips: [], mood: "idle", state: clean, ...over });
   if (r.kind === "ambiguous") {
-    return say(`Do you mean the morning or the evening? Say it with am or pm, for example: remind me to ${r.what} at 5pm.`);
+    const { hour, minute, day } = r.pending;
+    const at = `${hour}${minute ? `:${String(minute).padStart(2, "0")}` : ""}`;
+    return say(`Do you mean ${at} in the morning or the evening${day ? " tomorrow" : ""}? Reply am or pm.`, {
+      chips: ["am", "pm"],
+      state: { ...clean, pendingReminder: r.pending },
+    });
   }
   if (r.kind === "no_time") {
     return say("When should I remind you? For example: remind me to call mom at 5pm, or in 20 minutes.");
@@ -351,10 +369,8 @@ async function reminderTurn(
   }
   const { error } = await db.from("reminders").insert({ user_id: userId, text: what, remind_at: new Date(r.remindAtMs).toISOString() });
   if (error) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
-  return {
-    text: `Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${what}. It will appear here in the chat within about 5 minutes of that time.`,
-    chips: [],
-    mood: "happy",
-    state,
-  };
+  return say(
+    `Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${what}. It will appear here in the chat within about 5 minutes of that time.`,
+    { mood: "happy" },
+  );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ApiError, endFocus, getCurrentPlan, getFocusToday, getPraise, startFocus } from './lib/api'
 import { endFocusOnExtension, onExtensionMessage, pingExtension, sendFocusState } from './lib/extension'
 import type { FocusSession, FocusToday, PraiseResponse } from './lib/api'
+import { beep, primeSound } from './lib/alert'
 
 const PRESETS = [15, 25, 45, 60]
 
@@ -18,7 +19,9 @@ function FocusRoom({
   taskTitle,
   busy,
   onEnd,
+  blockingText,
 }: {
+  blockingText: string
   session: FocusSession
   /** Server time minus this device's time, so a wrong local clock does not skew the timer. */
   offset: number
@@ -36,6 +39,25 @@ function FocusRoom({
 
   const left = session.plannedMin * 60_000 - (now - Date.parse(session.startedAt))
   const over = left <= 0
+  const [canAsk, setCanAsk] = useState(() => 'Notification' in window && Notification.permission === 'default')
+
+  // At zero: sound, desktop notification (if allowed) and the tab title. Needs an Amani tab to be open.
+  useEffect(() => {
+    if (!over) return
+    const title = document.title
+    document.title = 'Time is up - Amani'
+    beep()
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('Amani', { body: 'Time is up. Well done.', tag: session.id })
+      }
+    } catch {
+      // Some phones only allow notifications from a service worker; the sound and title still work.
+    }
+    return () => {
+      document.title = title
+    }
+  }, [over, session.id])
 
   return (
     <div className="focus-room" role="dialog" aria-label="Focus Room">
@@ -53,10 +75,19 @@ function FocusRoom({
       <button disabled={busy} onClick={() => onEnd(taskDone)}>
         {busy ? 'Saving...' : over ? 'Finish' : 'Stop early'}
       </button>
-      <p className="muted focus-note">
-        The Focus Room is a quiet timer. Blocking distracting websites needs the Amani browser
-        extension, which is a separate part of the product.
-      </p>
+      {canAsk && (
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            primeSound()
+            void Notification.requestPermission().then(() => setCanAsk(false))
+          }}
+        >
+          Notify me when time is up
+        </button>
+      )}
+      <p className="muted focus-note">{blockingText}</p>
     </div>
   )
 }
@@ -76,6 +107,8 @@ export default function Focus({ sites }: { sites: string[] }) {
   const [praiseError, setPraiseError] = useState<string | null>(null)
   /** Version string once the browser extension has answered, otherwise null. */
   const [extVersion, setExtVersion] = useState<string | null>(null)
+  /** What the extension says about the running session (versions before 0.2.1 never say). */
+  const [extStatus, setExtStatus] = useState<{ granted: boolean; blocking: boolean } | null>(null)
 
   const refresh = useCallback(async () => {
     const d = await getFocusToday()
@@ -102,6 +135,7 @@ export default function Focus({ sites }: { sites: string[] }) {
   useEffect(() => {
     const stop = onExtensionMessage((m) => {
       if (m.type === 'hello') setExtVersion(m.version)
+      if (m.type === 'status') setExtStatus({ granted: m.granted, blocking: m.blocking })
     })
     pingExtension()
     return stop
@@ -121,7 +155,7 @@ export default function Focus({ sites }: { sites: string[] }) {
       })
     }
     push()
-    const t = setInterval(push, 30_000)
+    const t = setInterval(push, 10_000)
     return () => clearInterval(t)
   }, [live, offset, sites])
 
@@ -141,6 +175,7 @@ export default function Focus({ sites }: { sites: string[] }) {
   }
 
   async function start() {
+    primeSound()
     setBusy(true)
     setError(null)
     try {
@@ -181,6 +216,24 @@ export default function Focus({ sites }: { sites: string[] }) {
   const pct = Math.min(100, Math.round((data.focusedMin / Math.max(1, data.goalMin)) * 100))
   const titleOf = (id: string | null) => tasks.find((t) => t.id === id)?.title ?? null
 
+  // Say "Blocking" only when the extension confirms it for the running session.
+  const list = sites.join(', ')
+  const blockingNow = Boolean(active && extStatus?.granted && extStatus.blocking)
+  const blockingText =
+    sites.length === 0
+      ? 'No websites chosen to block. Add some in Settings.'
+      : !extVersion
+        ? 'Browser extension not detected, so no sites will be blocked. The timer works without it.'
+        : !active
+          ? `Browser extension connected. Sites to block during a session: ${list}. Your browser must allow them once, from the extension's icon.`
+          : !extStatus
+            ? `Browser extension connected, but it has not confirmed blocking. Check its icon (reload the extension if it is an older version).`
+            : !extStatus.granted
+              ? 'Not blocking yet: click the Amani extension icon and press Allow blocking for my sites.'
+              : extStatus.blocking
+                ? `Blocking now: ${list}.`
+                : 'Blocking is paused right now.'
+
   return (
     <div className="today">
       {active && (
@@ -190,6 +243,7 @@ export default function Focus({ sites }: { sites: string[] }) {
           taskTitle={titleOf(active.taskId)}
           busy={busy}
           onEnd={end}
+          blockingText={blockingText}
         />
       )}
 
@@ -208,13 +262,7 @@ export default function Focus({ sites }: { sites: string[] }) {
 
       <section className="plan">
         <h2>Start a focus session</h2>
-        <p className={`pill ${extVersion && sites.length > 0 ? 'on' : ''}`}>
-          {sites.length === 0
-            ? 'No websites chosen to block. Add some in Profile.'
-            : extVersion
-              ? `Browser extension connected. Blocking while you focus: ${sites.join(', ')}.`
-              : 'Browser extension not detected, so no sites will be blocked. The timer works without it.'}
-        </p>
+        <p className={`pill ${blockingNow ? 'on' : ''}`}>{blockingText}</p>
         <label>
           What will you focus on? (optional)
           <input value={goal} maxLength={200} onChange={(e) => setGoal(e.target.value)} placeholder="Write the intro" />

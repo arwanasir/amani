@@ -6,6 +6,7 @@ import { matchTasks } from "./chat-intents";
 import type { Intent } from "./chat-intents";
 import type { OpenCard, PlanCard } from "./chat-plan";
 import { loadCurrentPlan } from "./current-plan";
+import { MAX_FOCUS_MIN, MIN_FOCUS_MIN, startFocusSession } from "./focus-service";
 import { runPraiseForUser } from "./praise-service";
 import { commitmentInput } from "./schemas";
 import { localDay } from "./time";
@@ -39,10 +40,8 @@ export async function runIntent(d: ActionDeps, intent: Intent, state: ChatState)
       return checkinTurn(d, state, { status: intent.status, doneTaskIds: [] });
     case "finished":
       return finishedTurn(d, state, intent.what);
-    case "start_focus": {
-      const card: OpenCard = { type: "open", view: "focus" };
-      return [say(state, "Ready when you are. Open the Focus Room, set your goal, and I'll block your distracting sites while you work.", { card, mood: "happy" })];
-    }
+    case "start_focus":
+      return focusTurn(d, state, intent.minutes, intent.goal);
     case "summary":
       return summaryTurn(d, state);
     case "show_plan":
@@ -54,6 +53,25 @@ export async function runIntent(d: ActionDeps, intent: Intent, state: ChatState)
     default:
       return profileTurn(d, state, intent);
   }
+}
+
+// ---------- focus ----------
+
+async function focusTurn(d: ActionDeps, state: ChatState, minutes?: number, goal?: string): Promise<AgentMessage[]> {
+  const card: OpenCard = { type: "open", view: "focus" };
+  if (minutes === undefined) {
+    return [say(state, "Ready when you are. Open the Focus Room and set your goal, or tell me how long, for example: focus for 25 minutes.", { card, mood: "happy" })];
+  }
+  if (minutes < MIN_FOCUS_MIN || minutes > MAX_FOCUS_MIN) {
+    return [say(state, `A focus session can be ${MIN_FOCUS_MIN} to ${MAX_FOCUS_MIN} minutes. Tell me a length in that range.`)];
+  }
+  const r = await startFocusSession(d.db, d.userId, { plannedMin: minutes, goal: goal?.slice(0, 200) });
+  if (!r.ok) {
+    if (r.error === "session_active") return [say(state, "A focus session is already running, so I did not start another one.", { card })];
+    return [TROUBLE(state)];
+  }
+  // "auto" makes the app open the Focus Room straight away.
+  return [say(state, `Started: ${minutes} minutes of focus${goal ? ` on ${goal}` : ""}. The countdown is in the Focus Room.`, { card: { ...card, auto: true }, mood: "happy" })];
 }
 
 // ---------- check-ins ----------

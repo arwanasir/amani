@@ -15,6 +15,8 @@ account.use(requireUser);
  * profile, tasks, plans, check-ins, focus sessions and the run log all go with it. Irreversible.
  */
 account.delete("/", async (c) => {
+  // Judges share the demo login: one of them must not be able to remove it for the others.
+  if (c.get("demo")) return c.json({ error: "demo_account", message: "The demo account cannot be deleted." }, 403);
   let raw: unknown;
   try {
     raw = await c.req.json();

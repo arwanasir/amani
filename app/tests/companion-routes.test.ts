@@ -54,10 +54,12 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
   let ready = false;
   const created: string[] = [];
   let calls = 0;
+  let sent = "";
 
   const fakeModel = (...steps: (ModelResponse | Error)[]) => {
     calls = 0;
-    testHooks.companion = (async () => {
+    testHooks.companion = (async (...args: unknown[]) => {
+      sent = JSON.stringify(args);
       const s = steps[calls++];
       if (!s) throw new Error("fake model called too often");
       if (s instanceof Error) throw s;
@@ -139,6 +141,16 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     expect(data).toEqual([{ kind: "chat", status: "ok", input_tokens: 150 }]);
   });
 
+  it("every model turn carries the role, peak time, tone and today's commitments", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await admin.from("fixed_commitments").insert({ user_id: u.id, title: "Physics lab", days_of_week: [0, 1, 2, 3, 4, 5, 6], start_time: "14:00", end_time: "16:00" });
+    await ready0(u);
+    fakeModel(chatText("Good to hear."));
+    await say(u.token, "i had a nice walk");
+    for (const part of ["role student", "focuses best in the morning", "tone friendly", "Physics lab", "Never ask for information you already have"]) expect(sent).toContain(part);
+  });
+
   it("plan_day: friendly line first, then the code-built plan card, still only a proposal", async (ctx) => {
     if (!ready) ctx.skip();
     const u = await makeUser();
@@ -195,6 +207,46 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     expect((await admin.from("profiles").select("daily_focus_goal_min").eq("user_id", u.id).single()).data!.daily_focus_goal_min).toBe(120);
   });
 
+  it("by rules: tomorrow at 9 + am saves the right time, and focus for N minutes starts a session", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    fakeModel(); // no model call is allowed here
+    const asked = await say(u.token, "remind me tomorrow at 9");
+    expect(asked.at(-1)!.chips).toEqual(["am", "pm"]);
+    const done = await say(u.token, "am");
+    expect(done.at(-1)!.text).toContain("09:00 tomorrow");
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const rem = (await admin.from("reminders").select("remind_at").eq("user_id", u.id)).data!;
+    expect(rem.map((x) => new Date(x.remind_at as string).toISOString())).toEqual([`${tomorrow}T09:00:00.000Z`]);
+
+    const f = await say(u.token, "focus for 25 minutes");
+    expect(f.at(-1)!.card).toMatchObject({ type: "open", view: "focus", auto: true });
+    const s = (await admin.from("focus_sessions").select("planned_min, ended_at").eq("user_id", u.id)).data;
+    expect(s).toEqual([{ planned_min: 25, ended_at: null }]);
+    expect((await say(u.token, "focus for 10 minutes")).at(-1)!.text).toContain("already running");
+    expect(calls).toBe(0);
+  });
+
+  it("stops calling the model after 5 chat turns in a minute, and logs the real model and tool arguments", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    fakeModel({ ...toolCall("Ok", "set_reminder", { what: "stretch", minutes_from_now: 10 }), model: "gemini-3.6-flash" });
+    await say(u.token, "ping me to stretch in a bit");
+    const { data } = await admin.from("agent_runs").select("model, list_cost_usd, tool_calls").eq("user_id", u.id).single();
+    expect(data!.model).toBe("gemini-3.6-flash");
+    expect(Number(data!.list_cost_usd)).toBeGreaterThan(0);
+    expect(JSON.stringify(data!.tool_calls)).toContain("stretch");
+
+    fakeModel(...Array.from({ length: 4 }, () => chatText("Sure.")));
+    for (let i = 0; i < 4; i++) await say(u.token, `tell me something nice ${i}`);
+    fakeModel(); // a sixth call would throw inside the fake
+    const sixth = await say(u.token, "and one more thing");
+    expect(calls).toBe(0);
+    expect(sixth.at(-1)!.text).toContain("I'm in simple mode right now.");
+  });
+
   it("over the daily cap, or if the model is down, the scripted chat still answers", async (ctx) => {
     if (!ready) ctx.skip();
     const u = await makeUser();
@@ -205,6 +257,7 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     await say(u.token, "Great"); // greeting question, answered by the scripted chat while the model is down
     const down = await say(u.token, "write my report at 10");
     expect(down.at(-1)!.card).toMatchObject({ type: "plan" });
+    expect(down.at(-1)!.text).toContain("I'm in simple mode right now.");
 
     const u2 = await makeUser();
     await ready0(u2);
@@ -214,5 +267,6 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     const capped = await say(u2.token, "write my report at 10");
     expect(calls).toBe(0);
     expect(capped.at(-1)!.card).toMatchObject({ type: "plan" });
+    expect(capped.at(-1)!.text).toContain("I'm in simple mode right now.");
   });
 });

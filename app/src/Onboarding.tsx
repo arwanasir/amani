@@ -16,10 +16,12 @@ const ROLES = [
 const DEFAULT_SITES = ['instagram.com', 'tiktok.com', 'snapchat.com']
 
 export default function Onboarding({
+  demo,
   initial,
   onSaved,
   onCancel,
 }: {
+  demo?: boolean
   initial: Profile | null
   onSaved: (p: Profile) => void
   onCancel?: () => void
@@ -208,7 +210,7 @@ export default function Onboarding({
           )}
         </div>
       </form>
-      {initial && (
+      {initial && !demo && (
         <section className="panel">
           <h2>Delete my account and data</h2>
           <p className="muted">

@@ -2,10 +2,9 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
 import { dayBounds, elapsedMin, sumMinutes } from "../focus-math";
+import { FOCUS_COLUMNS as COLUMNS, MAX_FOCUS_MIN, MIN_FOCUS_MIN, startFocusSession } from "../focus-service";
 import { localDay } from "../time";
 import type { AppEnv } from "../types";
-
-const COLUMNS = "id, task_id, goal, planned_min, started_at, ended_at, actual_min, blocked_attempts";
 
 type Row = {
   id: string;
@@ -31,7 +30,7 @@ const toApi = (r: Row) => ({
 const startInput = z.object({
   taskId: z.string().uuid().optional(),
   goal: z.string().trim().max(200).optional(),
-  plannedMin: z.number().int().min(5).max(240),
+  plannedMin: z.number().int().min(MIN_FOCUS_MIN).max(MAX_FOCUS_MIN),
 });
 const endInput = z.object({
   taskDone: z.boolean().optional(),
@@ -53,35 +52,12 @@ focus.use(requireUser);
 focus.post("/start", async (c) => {
   const parsed = startInput.safeParse(await json(c));
   if (!parsed.success) return c.json({ error: "invalid_input" }, 400);
-  const { taskId, goal, plannedMin } = parsed.data;
-  const db = c.get("db");
-  const userId = c.get("userId");
-
-  const active = await db.from("focus_sessions").select("id").eq("user_id", userId).is("ended_at", null).limit(1);
-  if (active.error) return c.json({ error: "db_error" }, 500);
-  if (active.data.length > 0) {
+  const r = await startFocusSession(c.get("db"), c.get("userId"), parsed.data);
+  if (r.ok) return c.json({ session: toApi(r.row as Row) });
+  if (r.error === "session_active") {
     return c.json({ error: "session_active", message: "You already have a focus session running. Finish it first." }, 409);
   }
-
-  if (taskId) {
-    const t = await db.from("tasks").select("id").eq("id", taskId).eq("user_id", userId).maybeSingle();
-    if (t.error) return c.json({ error: "db_error" }, 500);
-    if (!t.data) return c.json({ error: "unknown_task" }, 400);
-  }
-
-  const { data, error } = await db
-    .from("focus_sessions")
-    .insert({
-      user_id: userId,
-      task_id: taskId ?? null,
-      goal: goal || null,
-      planned_min: plannedMin,
-      started_at: new Date().toISOString(), // server time, never the client's
-    })
-    .select(COLUMNS)
-    .single();
-  if (error) return c.json({ error: "db_error" }, 500);
-  return c.json({ session: toApi(data as Row) });
+  return c.json({ error: r.error }, r.error === "unknown_task" ? 400 : 500);
 });
 
 focus.post("/:id/end", async (c) => {

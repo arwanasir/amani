@@ -4,7 +4,7 @@ import type { RunsResponse } from './lib/api'
 
 const usd = (n: number) => `$${n.toFixed(4)}`
 
-/** Everything the agent did for you: one row per run, with tokens, time and cost. */
+/** The agent's run log: model calls and plans, with tokens, time and cost. */
 export default function Activity() {
   const [data, setData] = useState<RunsResponse | null>(null)
   const [failed, setFailed] = useState(false)
@@ -38,7 +38,8 @@ export default function Activity() {
           </div>
         </div>
         <p className="muted">
-          List prices are estimates. Runs without a model call (re-plans, empty praise) cost nothing.
+          This log lists model calls, day plans, re-plans and praise. Reminders, nudges and settings changes made by
+          plain rules are not listed. List prices are estimates; runs without a model call cost nothing.
         </p>
         <ul className="sessions">
           {kinds.map((k) => (

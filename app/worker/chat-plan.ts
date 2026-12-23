@@ -24,7 +24,7 @@ export type PlanCard = {
 };
 
 /** A button card that opens another screen of the app. */
-export type OpenCard = { type: "open"; view: "focus" };
+export type OpenCard = { type: "open"; view: "focus"; auto?: boolean };
 
 export const SKIP_CHIP = "Skip, plan it now";
 

@@ -139,6 +139,56 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
     expect(await unread(on.token)).toBe(1);
   });
 
+  it("serves 25 users with due reminders and plans in far fewer than 50 requests", async (ctx) => {
+    if (!ready) ctx.skip();
+    const ids: string[] = [];
+    for (let i = 0; i < 25; i++) {
+      const { data, error } = await admin.auth.admin.createUser({ email: `nz-${crypto.randomUUID()}@example.test`, password: crypto.randomUUID(), email_confirm: true });
+      if (error || !data.user) throw new Error("createUser failed");
+      created.push(data.user.id);
+      ids.push(data.user.id);
+    }
+    const now = Date.now();
+    await admin.from("profiles").insert(ids.map((id) => ({
+      user_id: id, display_name: "Sara", role_type: "student", timezone: "UTC", work_start: "00:00", work_end: "23:59",
+      peak_focus: "morning", tone: "friendly", daily_focus_goal_min: 120, autonomy: "ask_first", blocked_sites: [],
+    })));
+    const plans = (await admin.from("plans").insert(ids.map((id) => ({ user_id: id, day: localDay(now, "UTC"), status: "approved" }))).select("id, user_id")).data!;
+    const tasks = (await admin.from("tasks").insert(ids.map((id, i) => ({ user_id: id, title: `Task ${i}`, estimate_min: 60 }))).select("id, user_id, title")).data!;
+    const blocks = await admin.from("schedule_blocks").insert(tasks.map((t) => ({
+      user_id: t.user_id, plan_id: plans.find((p) => p.user_id === t.user_id)!.id, task_id: t.id, kind: "task", title: t.title,
+      starts_at: new Date(now + 5 * 60_000).toISOString(), ends_at: new Date(now + 65 * 60_000).toISOString(),
+    })));
+    expect(blocks.error).toBeNull();
+    await admin.from("reminders").insert(ids.map((id, i) => ({ user_id: id, text: `water ${i}`, remind_at: new Date(now - 1000).toISOString() })));
+
+    const real = globalThis.fetch;
+    let fetches = 0;
+    globalThis.fetch = ((...a: Parameters<typeof fetch>) => {
+      fetches += 1;
+      return real(...a);
+    }) as typeof fetch;
+    let result;
+    try {
+      result = await runNudges(env, now, ids);
+    } finally {
+      globalThis.fetch = real;
+    }
+    console.log(`cron run for 25 users: ${fetches} requests`);
+    expect(result).toEqual({ reminders: 25, nudges: 25 });
+    expect(fetches).toBeLessThanOrEqual(15);
+
+    for (const [i, id] of ids.entries()) {
+      const texts = (await nudgeRows(id)).map((r) => r.text).sort();
+      expect(texts).toHaveLength(2);
+      expect(texts[0]).toContain(`"Task ${i}" starts at`);
+      expect(texts[1]).toBe(`Reminder: water ${i}`);
+    }
+    const log = (await admin.from("agent_runs").select("kind").in("user_id", ids)).data!;
+    expect(log.map((r) => r.kind).sort()).toEqual([...Array(25).fill("nudge"), ...Array(25).fill("reminder")]);
+    expect(await runNudges(env, now, ids)).toEqual({ reminders: 0, nudges: 0 });
+  }, 120_000);
+
   it("a user cannot read or clear another user's badge", async (ctx) => {
     if (!ready) ctx.skip();
     const a = await makeUser();

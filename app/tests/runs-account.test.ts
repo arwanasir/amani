@@ -3,8 +3,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { account } from "../worker/routes/account";
-import { runs, summarize } from "../worker/routes/runs";
+import { describeRun, runs, summarize } from "../worker/routes/runs";
 import type { AppEnv, Bindings } from "../worker/types";
+
+describe("describeRun", () => {
+  it("shows tools and reply for chat rows, and the changed fields for settings rows", () => {
+    expect(describeRun("chat", [{ name: "set_reminder", arguments: '{"what":"x"}' }], { shown: "Done." })).toEqual({ tools: ['set_reminder {"what":"x"}'], text: "Done." });
+    expect(describeRun("settings", [], { tone: "direct", max_nudges_per_day: 2 }).text).toBe("tone: direct, max_nudges_per_day: 2");
+    expect(describeRun("intake", null, null)).toEqual({ tools: [], text: null });
+  });
+});
 
 describe("summarize", () => {
   it("adds up runs, tokens and costs per kind and in total", () => {

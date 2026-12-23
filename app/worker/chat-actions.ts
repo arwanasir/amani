@@ -4,6 +4,7 @@ import type { CheckinInput } from "./checkin-service";
 import type { AgentMessage, ChatState } from "./chat";
 import { matchTasks } from "./chat-intents";
 import type { Intent } from "./chat-intents";
+import { logRun, settingsRun } from "./runs";
 import type { OpenCard, PlanCard } from "./chat-plan";
 import { loadCurrentPlan } from "./current-plan";
 import { MAX_FOCUS_MIN, MIN_FOCUS_MIN, startFocusSession } from "./focus-service";
@@ -234,6 +235,7 @@ async function profileTurn(d: ActionDeps, state: ChatState, intent: Exclude<Inte
   }
   const { error: ue } = await d.db.from("profiles").update(patch).eq("user_id", d.userId);
   if (ue) return [TROUBLE(state)];
+  await logRun(d.env, settingsRun(d.userId, "profile", patch));
   return [say(state, text, { mood: "happy" })];
 }
 
@@ -252,6 +254,7 @@ async function commitmentTurn(
     .from("fixed_commitments")
     .insert({ user_id: d.userId, title: p.title, days_of_week: p.daysOfWeek, start_time: p.startTime, end_time: p.endTime });
   if (error) return [TROUBLE(state)];
+  await logRun(d.env, settingsRun(d.userId, "commitments", { added: p.title, days: p.daysOfWeek, start: p.startTime, end: p.endTime }));
   const days = p.daysOfWeek.length === 7 ? "every day" : p.daysOfWeek.map((n) => DAY_NAMES[n]).join(", ");
   return [
     say(state, `Added: ${p.title}, ${days}, ${p.startTime}-${p.endTime}. I'll plan around it from now on. A plan you already approved is not changed.`, { mood: "happy" }),

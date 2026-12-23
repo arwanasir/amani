@@ -1,4 +1,5 @@
 import Commitments from './Commitments'
+import Memory from './Memory'
 import Onboarding from './Onboarding'
 import type { Profile } from './lib/api'
 
@@ -18,6 +19,7 @@ export default function Settings({
     <div className="settings">
       <Onboarding demo={demo} initial={profile} onSaved={onSaved} onCancel={onDone} />
       <Commitments />
+      <Memory />
     </div>
   )
 }

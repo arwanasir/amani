@@ -7,6 +7,7 @@ import { SIMPLE_MODE_LINE, companionTurn } from "../companion";
 import { planningTurn } from "../chat-flow";
 import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
+import { logRun, ruleRun, settingsRun } from "../runs";
 import { MAX_REMINDER_CHARS, describeWhen, parseReminder, resolveMeridiem } from "../reminder-parse";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
 import type { PlanCard } from "../chat-plan";
@@ -14,6 +15,17 @@ import type { AppEnv } from "../types";
 
 /** Tests can swap the model call; production never sets this. */
 export const testHooks: { call?: import("../intake").ModelCaller; companion?: import("../intake").ModelCaller } = {};
+
+/** True when something else is said before "remind me", joined by "and" or punctuation. */
+export function saysMoreThanReminder(text: string): boolean {
+  const parts = text.split(/\bremind me\b/i);
+  if (parts.length < 2) return false;
+  const before = parts[0]!;
+  return /(\band|[.;!?,])\s*(also\s+|please\s+)?$/i.test(before) && before.replace(/\b(hey|hi|ok|okay|so|and|also|please|amani)\b|[^a-z]/gi, "").length > 8;
+}
+
+/** Commands whose own code writes a settings row, so no second "command" row is needed. */
+const SELF_LOGGED = new Set(["set_goal", "set_nudges", "set_tone", "set_hours", "set_name", "set_autonomy", "commitment"]);
 
 export const chat = new Hono<AppEnv>();
 chat.use(requireUser);
@@ -153,7 +165,13 @@ chat.post("/", async (c) => {
   const st = state!;
   const planning = st.mode === "refine" || (st.mode === "home" && st.stage !== "how_are_you");
   // Reminder rules also run right after the greeting.
-  const reminder = planning || st.mode === "home" ? await reminderTurn(db, userId, parsed.data.text, info.ctx.tz, st) : null;
+  const useCompanion = testHooks.call === undefined || testHooks.companion !== undefined;
+  // "my exam is on Friday, and remind me to ..." says two things: the model handles both. The reminder
+  // rules would act on the second half only, so they run for such a message only if the model cannot.
+  const compound = st.mode === "home" && useCompanion && !st.pendingReminder && saysMoreThanReminder(parsed.data.text);
+  const checkReminder = () => reminderTurn(db, userId, parsed.data.text, info.ctx.tz, st);
+  let remind = !compound && (planning || st.mode === "home") ? await checkReminder() : null;
+  let reminder = remind?.reply ?? null;
   // Right after the greeting only a focus request is a command: "I'm fine" there is small talk.
   const command = !reminder && st.mode !== "onboarding" && st.mode !== "ask_name" ? parseIntent(parsed.data.text) : null;
   const intent = planning || command?.kind === "start_focus" ? command : null;
@@ -163,7 +181,6 @@ chat.post("/", async (c) => {
   // A friend-like reply from the model. "simple" means: every model failed, a limit was reached, or
   // nothing usable came back. Then the scripted chat answers and says so.
   // (Tests that only fake the planning model skip it, so their model-call counts stay exact.)
-  const useCompanion = testHooks.call === undefined || testHooks.companion !== undefined;
   const talked =
     !acted && !reminder && st.mode === "home" && useCompanion && !CRISIS.test(parsed.data.text)
       ? await companionTurn(
@@ -172,6 +189,10 @@ chat.post("/", async (c) => {
           rows.slice(-12).map((r) => ({ role: r.role as "agent" | "user", text: r.text })),
         )
       : null;
+  if (compound && !acted && !(talked && "replies" in talked)) {
+    remind = await checkReminder();
+    reminder = remind?.reply ?? null;
+  }
   const result = acted
     ? { replies: acted }
     : talked && "replies" in talked
@@ -211,6 +232,16 @@ chat.post("/", async (c) => {
   } else if ("saveName" in result && result.saveName) {
     const { error } = await db.from("profiles").update({ display_name: result.saveName }).eq("user_id", userId);
     if (error) [replies, saveOk] = [[saveFailed(state!)], false];
+  }
+
+  // What rules (not the model) did and said in this turn. Settings changes log themselves.
+  const onboarding = st.mode === "onboarding" || st.mode === "ask_name";
+  const said = replies.map((m) => m.text).join("\n\n").slice(0, 2000);
+  if (remind?.set) await logRun(c.env, ruleRun(userId, "reminder", { event: "set" }, { ...remind.set, reply: said }));
+  else if ("saveName" in result && result.saveName && saveOk) await logRun(c.env, settingsRun(userId, "profile", { display_name: result.saveName }));
+  else if ("saveProfile" in result && result.saveProfile && saveOk) await logRun(c.env, settingsRun(userId, "profile", { ...result.saveProfile }));
+  else if (!onboarding && !(talked && "replies" in talked) && !(intent && SELF_LOGGED.has(intent.kind))) {
+    await logRun(c.env, ruleRun(userId, "command", { command: intent?.kind ?? (reminder ? "reminder" : "scripted_reply") }, { reply: said }));
   }
 
   const t0 = Date.now();
@@ -318,6 +349,8 @@ chat.post("/action", async (c) => {
     };
   }
 
+  await logRun(c.env, ruleRun(userId, "command", { command: `plan_card_${action}` }, { reply: reply.text }));
+
   const { data: inserted, error: insErr } = await db
     .from("messages")
     .insert(agentRows(userId, [reply], Date.now()))
@@ -336,7 +369,7 @@ async function reminderTurn(
   text: string,
   tz: string,
   state: ChatState,
-): Promise<AgentMessage | null> {
+): Promise<{ reply: AgentMessage; set?: { text: string; remindAt: string } } | null> {
   if (CRISIS.test(text)) return null; // the planning turn answers these with the fixed safe reply
   const now = Date.now();
   const { pendingReminder, ...rest } = state;
@@ -345,7 +378,7 @@ async function reminderTurn(
   // Right after the greeting, a time the rules cannot read ("in half an hour") is left to the model.
   if (!r || (r.kind === "no_time" && state.mode === "home" && state.stage === "how_are_you")) return null;
   const clean = rest as ChatState;
-  const say = (t: string, over: Partial<AgentMessage> = {}): AgentMessage => ({ text: t, chips: [], mood: "idle", state: clean, ...over });
+  const say = (t: string, over: Partial<AgentMessage> = {}) => ({ reply: { text: t, chips: [], mood: "idle", state: clean, ...over } as AgentMessage });
   if (r.kind === "ambiguous") {
     const { hour, minute, day } = r.pending;
     const at = `${hour}${minute ? `:${String(minute).padStart(2, "0")}` : ""}`;
@@ -369,8 +402,8 @@ async function reminderTurn(
   }
   const { error } = await db.from("reminders").insert({ user_id: userId, text: what, remind_at: new Date(r.remindAtMs).toISOString() });
   if (error) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
-  return say(
-    `Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${what}. It will appear here in the chat within about 5 minutes of that time.`,
-    { mood: "happy" },
-  );
+  return {
+    ...say(`Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${what}. It will appear here in the chat within about 5 minutes of that time.`, { mood: "happy" }),
+    set: { text: what, remindAt: new Date(r.remindAtMs).toISOString() },
+  };
 }

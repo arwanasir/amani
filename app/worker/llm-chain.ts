@@ -1,7 +1,7 @@
 import { FALLBACK_MODEL, PRIMARY_MODEL } from "./intake";
 import type { ModelCaller } from "./intake";
 import { ModelError, callModel } from "./llm";
-import type { ModelRequest, ModelResponse, ToolSpec } from "./llm";
+import type { ChatMessage, ModelRequest, ModelResponse, ToolSpec } from "./llm";
 import type { Bindings } from "./types";
 
 export const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
@@ -42,6 +42,26 @@ const geminiTools = (tools: ToolSpec[] | undefined): ToolSpec[] | undefined =>
     };
   });
 
+/**
+ * Tool history has to suit whoever answers next. Gemini refuses a replayed tool call without its
+ * thought signature, so a call made by another model gets Google's "skip the check" placeholder (the
+ * first call of each batch only). Other providers get the field removed.
+ */
+export function historyFor(messages: ChatMessage[], gemini: boolean): ChatMessage[] {
+  return messages.map((m) => {
+    if (m.role !== "assistant" || !m.tool_calls) return m;
+    return {
+      ...m,
+      tool_calls: m.tool_calls.map((t, i) => {
+        const { extra_content, ...plain } = t;
+        if (!gemini) return plain;
+        if (extra_content || i > 0) return t;
+        return { ...plain, extra_content: { google: { thought_signature: "skip_thought_signature_validator" } } };
+      }),
+    };
+  });
+}
+
 /** A reply with neither words nor a tool call is useless: treat it as a failure so the next model is tried. */
 async function usable(r: Promise<ModelResponse>): Promise<ModelResponse> {
   const res = await r;
@@ -67,18 +87,18 @@ export function chainCaller(env: Bindings, opts: { timezone?: string; fetchImpl?
         run: () =>
           callModel(
             key,
-            { ...req, model, tools: geminiTools(req.tools), reasoningEffort: "low", maxTokens: Math.max(req.maxTokens ?? 0, GEMINI_MAX_TOKENS) },
+            { ...req, model, messages: historyFor(req.messages, true), tools: geminiTools(req.tools), reasoningEffort: "low", maxTokens: Math.max(req.maxTokens ?? 0, GEMINI_MAX_TOKENS) },
             f,
             GEMINI_BASE,
           ),
       });
     }
     for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
-      tries.push({ model, run: () => callModel(env.GROQ_API_KEY, { ...req, model }, f) });
+      tries.push({ model, run: () => callModel(env.GROQ_API_KEY, { ...req, model, messages: historyFor(req.messages, false) }, f) });
     }
     if (env.LLM2_BASE_URL && env.LLM2_API_KEY && env.LLM2_MODEL) {
       const { LLM2_BASE_URL: base, LLM2_API_KEY: key, LLM2_MODEL: model } = env;
-      tries.push({ model, run: () => callModel(key, { ...req, model }, f, base.replace(/\/+$/, "")) });
+      tries.push({ model, run: () => callModel(key, { ...req, model, messages: historyFor(req.messages, false) }, f, base.replace(/\/+$/, "")) });
     }
 
     const failed: string[] = [];

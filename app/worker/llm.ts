@@ -13,6 +13,8 @@ export type ToolCall = {
   id: string;
   type: "function";
   function: { name: string; arguments: string }; // arguments is a JSON string: never trust it
+  /** Gemini puts its thought signature here and wants it back with the tool result. */
+  extra_content?: unknown;
 };
 
 export type ToolSpec = {

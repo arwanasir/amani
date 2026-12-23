@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chainCaller, freeGeminiAllowed, geminiSchema } from "../worker/llm-chain";
+import { chainCaller, freeGeminiAllowed, geminiSchema, historyFor } from "../worker/llm-chain";
 import type { ModelRequest } from "../worker/llm";
 import { listCostUsd } from "../worker/pricing";
 import type { Bindings } from "../worker/types";
@@ -81,5 +81,19 @@ describe("provider chain", () => {
     expect(listCostUsd("gemini-3.6-flash", 1_000_000, 1_000_000, Date.UTC(2026, 11, 31))).toBeCloseTo(4.5);
     expect(listCostUsd("gemini-3.6-flash", 1_000_000, 1_000_000, Date.UTC(2027, 0, 2))).toBeCloseTo(9);
     expect(listCostUsd("some-other-model", 1, 1)).toBeNull();
+  });
+});
+
+describe("tool history per provider", () => {
+  const call = (id: string, extra?: unknown) => ({ id, type: "function" as const, function: { name: "a", arguments: "{}" }, ...(extra ? { extra_content: extra } : {}) });
+  const signature = { google: { thought_signature: "abc" } };
+  const toolCallsOf = (m: unknown) => (m as { tool_calls: { extra_content?: unknown }[] }).tool_calls;
+
+  it("keeps Gemini's own signature, adds a placeholder for other models' calls, strips it elsewhere", () => {
+    const own = [{ role: "assistant" as const, content: null, tool_calls: [call("1", signature), call("2")] }];
+    expect(toolCallsOf(historyFor(own, true)[0]).map((t) => t.extra_content)).toEqual([signature, undefined]);
+    const foreign = [{ role: "assistant" as const, content: null, tool_calls: [call("1")] }];
+    expect(toolCallsOf(historyFor(foreign, true)[0])[0]!.extra_content).toEqual({ google: { thought_signature: "skip_thought_signature_validator" } });
+    expect(JSON.stringify(historyFor(own, false))).not.toContain("thought_signature");
   });
 });

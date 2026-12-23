@@ -145,6 +145,12 @@
   gap: 16px;
 }
 
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
 .plan-head {
   display: flex;
   align-items: center;
@@ -859,3 +865,15 @@ label.day {
 .badge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 0.72rem; line-height: 18px; text-align: center; }
 .bubble.nudge { border-left: 3px solid var(--accent, #0f766e); }
 .nudge-tag { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.6; margin-bottom: 2px; }
+
+/* A run has several lines (when, tools, reply): stacked, not side by side. */
+.sessions.runs li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.sessions.runs li > .muted {
+  text-align: left;
+  overflow-wrap: anywhere;
+}

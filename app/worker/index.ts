@@ -7,6 +7,7 @@ import { checkins } from "./routes/checkins";
 import { commitments } from "./routes/commitments";
 import { day } from "./routes/day";
 import { demo } from "./routes/demo";
+import { facts } from "./routes/facts";
 import { focus } from "./routes/focus";
 import { nudges } from "./routes/nudges";
 import { plans } from "./routes/plans";
@@ -32,6 +33,7 @@ app.route("/api/runs", runs);
 app.route("/api/chat", chat);
 app.route("/api/nudges", nudges);
 app.route("/api/demo", demo);
+app.route("/api/facts", facts);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

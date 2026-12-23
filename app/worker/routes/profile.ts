@@ -1,11 +1,19 @@
 import { Hono } from "hono";
 import { requireUser } from "../auth";
+import { logRun, settingsRun } from "../runs";
 import { profileInput } from "../schemas";
 import type { AppEnv } from "../types";
 
 // Database columns are snake_case; the API speaks camelCase.
 const COLUMNS =
   "display_name, role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy, blocked_sites, max_nudges_per_day";
+
+/** The database returns times as "09:00:00"; the form sends "09:00". */
+const comparable = (v: unknown) => (typeof v === "string" && /^\d\d:\d\d:\d\d/.test(v) ? v.slice(0, 5) : JSON.stringify(v ?? null));
+const changedFields = (before: Record<string, unknown> | null, after: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(after).filter(([k, v]) => !before || comparable(before[k]) !== comparable(typeof v === "string" && /^\d\d:\d\d$/.test(v) ? `${v}:00` : v)),
+  );
 
 export const profile = new Hono<AppEnv>();
 profile.use(requireUser);
@@ -61,9 +69,10 @@ profile.put("/", async (c) => {
   }
   const p = parsed.data;
 
-  const { error } = await c.get("db").from("profiles").upsert(
-    {
-      user_id: c.get("userId"),
+  // Read first, so the log holds only what really changed.
+  const { data: before } = await c.get("db").from("profiles").select(COLUMNS).eq("user_id", c.get("userId")).maybeSingle();
+
+  const row = {
       // Only touch the name when the form sent one (chat onboarding sets it otherwise).
       ...(p.displayName ? { display_name: p.displayName } : {}),
       role_type: p.roleType,
@@ -76,10 +85,11 @@ profile.put("/", async (c) => {
       autonomy: p.autonomy,
       blocked_sites: p.blockedSites,
       ...(p.maxNudgesPerDay !== undefined ? { max_nudges_per_day: p.maxNudgesPerDay } : {}),
-    },
-    { onConflict: "user_id" },
-  );
+  };
+  const { error } = await c.get("db").from("profiles").upsert({ user_id: c.get("userId"), ...row }, { onConflict: "user_id" });
 
   if (error) return c.json({ error: "db_error" }, 500);
+  const changed = changedFields(before as Record<string, unknown> | null, row);
+  if (Object.keys(changed).length > 0) await logRun(c.env, settingsRun(c.get("userId"), "profile", changed));
   return c.json({ ok: true });
 });

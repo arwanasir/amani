@@ -62,6 +62,7 @@ describe.skipIf(!configured)("demo account (live database)", () => {
     expect((await rows("plans", u.id)).map((p) => p.status)).toEqual(["proposed"]);
     expect((await rows("schedule_blocks", u.id)).length).toBeGreaterThan(3);
     expect(await rows("messages", u.id)).toHaveLength(1);
+    expect(await rows("facts", u.id)).toHaveLength(2);
     expect((await rows("profiles", u.id))[0]).toMatchObject({ display_name: "Demo" });
     expect(await rows("agent_runs", u.id)).toHaveLength(2); // one per reset, never cleared
   }, 60_000);

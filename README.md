@@ -13,7 +13,9 @@ A personal AI agent for an overloaded day: it plans your day, protects your focu
 - Check-ins, nudges and re-planning with an explanation of what moved.
 - Focus Room with timer and hour tracking, and praise based on what actually happened.
 - A desktop browser extension that blocks the sites you choose during a focus session.
-- An activity log of agent actions: tools, model, tokens, estimated list cost and duration.
+- A tool loop: the model calls tools, code runs them with the approval rules, and the model answers from the results (at most 3 model calls a turn).
+- A memory of facts you mention, listed and deletable in Settings.
+- An activity log of agent actions: tools and arguments, replies, model, tokens, estimated list cost and duration.
 
 ## How it is built
 
@@ -42,6 +44,8 @@ npm run dev
 ```
 
 Checks: `npm test` (uses the Supabase project, creating and deleting temporary users; no model calls), `npm run lint`, `npm run build`.
+
+Agent scenarios with the real model: `npm run scenarios` writes a pass/fail table to `app/test-logs/` (needs a model key in `app/.dev.vars`; set `SCENARIO_ONLY=std-1,safe-1` to run a few).
 
 ## Deploy
 

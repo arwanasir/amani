@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
+import { logRun, settingsRun } from "../runs";
 import { commitmentInput } from "../schemas";
 import type { AppEnv } from "../types";
 
@@ -57,6 +58,7 @@ commitments.post("/", async (c) => {
     .select(COLUMNS)
     .single();
   if (error || !data) return c.json({ error: "db_error" }, 500);
+  await logRun(c.env, settingsRun(c.get("userId"), "commitments", { added: p.title, days: p.daysOfWeek, start: p.startTime, end: p.endTime }));
   return c.json({ commitment: toApi(data as Row) }, 201);
 });
 
@@ -69,8 +71,9 @@ commitments.delete("/:id", async (c) => {
     .delete()
     .eq("id", id)
     .eq("user_id", c.get("userId"))
-    .select("id");
+    .select("title");
   if (error) return c.json({ error: "db_error" }, 500);
   if (!data || data.length === 0) return c.json({ error: "not_found" }, 404);
+  await logRun(c.env, settingsRun(c.get("userId"), "commitments", { removed: data[0]!.title }));
   return c.json({ ok: true });
 });

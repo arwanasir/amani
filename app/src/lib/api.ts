@@ -107,6 +107,13 @@ export const addCommitment = (c: Omit<Commitment, 'id'>) =>
 export const deleteCommitment = (id: string) =>
   api<{ ok: true }>(`/api/commitments/${id}`, { method: 'DELETE' })
 
+export type Fact = { key: string; value: string; updatedAt: string }
+
+export const getFacts = () => api<{ facts: Fact[] }>('/api/facts').then((r) => r.facts)
+
+export const deleteFact = (key: string) =>
+  api<{ ok: true }>('/api/facts', { method: 'DELETE', body: JSON.stringify({ key }) })
+
 export type CheckInStatus = 'on_track' | 'behind' | 'done_early' | 'skipped'
 export type CheckInResponse = {
   checkInId: string
@@ -188,6 +195,8 @@ export type RunsResponse = {
     listCostUsd: number
     durationMs: number
     createdAt: string
+    tools: string[]
+    text: string | null
   }[]
 }
 export const getRuns = () => api<RunsResponse>('/api/runs')

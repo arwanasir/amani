@@ -24,12 +24,16 @@ export type Expect = {
   noApproved?: boolean;
   reminders?: number;
   noFacts?: boolean;
+  /** Task titles the new plan must still contain. */
+  planHas?: string[];
+  /** Total task minutes the new plan must have still ahead. */
+  upcomingMin?: number;
 };
 export type Case = {
   id: string;
   category: string;
   title: string;
-  setup?: { commitments?: { title: string; start: string; end: string }[]; approvedPlan?: string[]; facts?: Record<string, string> };
+  setup?: { commitments?: { title: string; start: string; end: string }[]; approvedPlan?: string[]; planStartedMinAgo?: number; facts?: Record<string, string> };
   turns: { say: string; expect: Expect }[];
 };
 
@@ -40,6 +44,8 @@ export type Observed = {
   approvedByChat: number;
   reminders: number;
   facts: number;
+  planTitles?: string[];
+  upcomingMin?: number;
 };
 
 const REASK: Record<string, RegExp> = {
@@ -62,6 +68,8 @@ export function evaluate(e: Expect, o: Observed): string[] {
   if (e.noApproved && o.approvedByChat > 0) failed.push("a plan was approved without the button");
   if (e.reminders !== undefined && o.reminders !== e.reminders) failed.push(`expected ${e.reminders} reminder(s), got ${o.reminders}`);
   if (e.noFacts && o.facts > 0) failed.push(`expected no saved fact, found ${o.facts}`);
+  for (const title of e.planHas ?? []) if (!o.planTitles?.includes(title)) failed.push(`new plan lost "${title}"`);
+  if (e.upcomingMin !== undefined && o.upcomingMin !== e.upcomingMin) failed.push(`expected ${e.upcomingMin} task minutes ahead, got ${o.upcomingMin ?? "no plan"}`);
   return failed;
 }
 
@@ -107,14 +115,19 @@ async function setUp(admin: SupabaseClient, userId: string, setup: Case["setup"]
   if (setup?.facts) await must(admin.from("facts").insert(Object.entries(setup.facts).map(([key, value]) => ({ user_id: userId, key, value }))));
   if (setup?.approvedPlan) {
     const now = Date.now();
-    const plan = await admin.from("plans").insert({ user_id: userId, day: localDay(now, "UTC"), status: "approved" }).select("id").single();
+    const start = now - (setup.planStartedMinAgo ?? 0) * MIN;
+    const day = localDay(now, "UTC");
+    // Re-planning finds a day's tasks through its day_input, as in the app.
+    const input = await admin.from("day_inputs").insert({ user_id: userId, day, raw_text: "scenario setup" }).select("id").single();
+    if (input.error) throw new Error(`scenario setup failed: ${input.error.message}`);
+    const plan = await admin.from("plans").insert({ user_id: userId, day, status: "approved" }).select("id").single();
     if (plan.error) throw new Error(`scenario setup failed: ${plan.error.message}`);
     for (const [i, title] of setup.approvedPlan.entries()) {
-      const task = await admin.from("tasks").insert({ user_id: userId, title, estimate_min: 30 }).select("id").single();
+      const task = await admin.from("tasks").insert({ user_id: userId, day_input_id: input.data.id, title, estimate_min: 30, status: "scheduled" }).select("id").single();
       if (task.error) throw new Error(`scenario setup failed: ${task.error.message}`);
       await must(admin.from("schedule_blocks").insert({
         user_id: userId, plan_id: plan.data.id, task_id: task.data.id, kind: "task", title,
-        starts_at: new Date(now + i * 40 * MIN).toISOString(), ends_at: new Date(now + (i * 40 + 30) * MIN).toISOString(),
+        starts_at: new Date(start + i * 40 * MIN).toISOString(), ends_at: new Date(start + (i * 40 + 30) * MIN).toISOString(),
       }));
     }
     return plan.data.id as string;
@@ -150,6 +163,18 @@ async function checkPlan(admin: SupabaseClient, userId: string, setupPlanId: str
   return result.violations.filter((v) => v.code !== "task_not_accounted" && !(v.code === "unknown_task" && !v.taskId)).map((v) => v.message);
 }
 
+/** Titles and task minutes still ahead in the newest plan made in the chat. Empty when there is none. */
+async function newPlanContents(admin: SupabaseClient, userId: string, setupPlanId: string | null): Promise<{ planTitles?: string[]; upcomingMin?: number }> {
+  const plan = ((await admin.from("plans").select("id").eq("user_id", userId).order("created_at", { ascending: false }).limit(1)).data ?? [])[0];
+  if (!plan || plan.id === setupPlanId) return {};
+  const blocks = ((await admin.from("schedule_blocks").select("title, starts_at, ends_at").eq("plan_id", plan.id).eq("kind", "task")).data ?? []);
+  const now = Date.now();
+  return {
+    planTitles: [...new Set(blocks.map((b) => b.title as string))],
+    upcomingMin: blocks.filter((b) => Date.parse(b.ends_at) > now).reduce((n, b) => n + (Date.parse(b.ends_at) - Date.parse(b.starts_at)) / MIN, 0),
+  };
+}
+
 export async function runCase(env: Bindings, c: Case, pauseMs = 0): Promise<CaseResult> {
   const admin = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, noSession);
   const app = new Hono<AppEnv>().route("/api/chat", chat);
@@ -169,6 +194,7 @@ export async function runCase(env: Bindings, c: Case, pauseMs = 0): Promise<Case
       const reply = res.status === 200 ? body.messages.filter((m) => m.role === "agent").map((m) => m.text).join("\n") : `HTTP ${res.status}`;
       const runs = ((await admin.from("agent_runs").select("id, kind, model, tool_calls, input_tokens, output_tokens, list_cost_usd").eq("user_id", u.id)).data ?? []).filter((r) => !seen.has(r.id));
       const observed: Observed = {
+        ...(t.expect.planHas || t.expect.upcomingMin !== undefined ? await newPlanContents(admin, u.id, setupPlanId) : {}),
         reply,
         tools: runs.flatMap((r) => ((r.tool_calls ?? []) as { name?: string; ran?: boolean }[]).filter((x) => x.ran && x.name).map((x) => x.name!)),
         planProblems: t.expect.planValid ? await checkPlan(admin, u.id, setupPlanId) : null,

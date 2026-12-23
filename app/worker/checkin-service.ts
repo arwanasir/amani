@@ -10,6 +10,8 @@ import type { Bindings } from "./types";
 export const checkinInput = z.object({
   status: z.enum(["on_track", "behind", "done_early", "skipped"]),
   note: z.string().trim().max(300).optional(),
+  /** The user says they have not started any task yet: passed time is not counted as worked. */
+  notStarted: z.boolean().optional(),
   /** Tasks the user ticked as finished. */
   doneTaskIds: z.array(z.uuid()).max(20).default([]),
 });
@@ -28,7 +30,7 @@ export type CheckinResult = { http: number; json: Record<string, unknown> };
 export async function runCheckin(d: CheckinDeps, input: CheckinInput): Promise<CheckinResult> {
   const started = Date.now();
   const { db, userId, env } = d;
-  const { status, note, doneTaskIds } = input;
+  const { status, note, doneTaskIds, notStarted } = input;
 
   const { data: prof, error: pe } = await db
     .from("profiles")
@@ -141,6 +143,7 @@ export async function runCheckin(d: CheckinDeps, input: CheckinInput): Promise<C
     peakFocus: prof.peak_focus as "morning" | "afternoon" | "evening",
     now,
     status,
+    notStarted,
     oldBlocks,
     tasks,
     doneIds: doneTaskIds,
@@ -193,7 +196,7 @@ export async function runCheckin(d: CheckinDeps, input: CheckinInput): Promise<C
     userId,
     kind: "replan",
     status: result.flagged ? "flagged" : "ok",
-    input: { status, doneTaskIds, day },
+    input: { status, notStarted: notStarted ?? false, doneTaskIds, day },
     toolCalls: [],
     output: { planId: newPlan.id, autoApplied: autoApply, flagged: result.flagged, unscheduled: result.unscheduled.length },
     model: null, // deterministic: no model call

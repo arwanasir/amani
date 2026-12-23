@@ -57,6 +57,7 @@ const PlanDayArgs = z.object({ tasks: z.array(z.preprocess(withNulls, ParsedTask
 const CheckinArgs = z.object({
   status: z.enum(["on_track", "behind", "done_early"]),
   finished: z.array(z.string().max(120)).max(10).default([]),
+  not_started: z.boolean().default(false),
 });
 const ReminderArgs = z.object({
   what: z.string().trim().min(1).max(MAX_REMINDER_CHARS),
@@ -118,6 +119,7 @@ export const COMPANION_TOOLS: ToolSpec[] = [
     {
       status: { type: "string", enum: ["on_track", "behind", "done_early"] },
       finished: { type: "array", items: { type: "string" }, description: "titles of today's tasks the user says they finished" },
+      not_started: { type: "boolean", description: "true only if the user says they have not started ANY of today's tasks. Use with status behind." },
     },
     ["status"],
   ),
@@ -309,7 +311,7 @@ function toolResult(o: Outcome, tz: string): string {
   const blocks = o.replies.flatMap((m) => {
     const card = m.card as { type?: string; blocks?: { kind: string; title: string; startsAt: string; endsAt: string }[] } | undefined;
     return card?.type === "plan"
-      ? (card.blocks ?? []).filter((b) => b.kind !== "break").map((b) => `${hhmmLocal(Date.parse(b.startsAt), tz)}-${hhmmLocal(Date.parse(b.endsAt), tz)} ${b.title}`)
+      ? (card.blocks ?? []).filter((b) => b.kind !== "break" && Date.parse(b.endsAt) > Date.now()).map((b) => `${hhmmLocal(Date.parse(b.startsAt), tz)}-${hhmmLocal(Date.parse(b.endsAt), tz)} ${b.title}`)
       : [];
   });
   return JSON.stringify({ result: o.replies.map((m) => m.text), ...(blocks.length ? { plan: blocks.slice(0, 20) } : {}) }).slice(0, 2000);
@@ -472,7 +474,8 @@ async function toolReplies(d: CompanionDeps, tc: ToolCall): Promise<AgentMessage
         ids = [...new Set(a.data.finished.flatMap((w) => { const m = matchTasks(open, w); return m.length === 1 ? [m[0]!.id] : []; }))];
         if (ids.length === 0) return [msg("I couldn't tell which task you finished. Tell me its name as it is in your plan.")];
       }
-      return checkinTurn(d, idle, { status: a.data.status, doneTaskIds: ids });
+      const notStarted = a.data.not_started && a.data.status === "behind" && ids.length === 0;
+      return checkinTurn(d, idle, { status: a.data.status, doneTaskIds: ids, notStarted });
     }
     case "set_reminder": {
       const a = ReminderArgs.safeParse(raw);

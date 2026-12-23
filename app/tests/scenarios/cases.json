@@ -24,7 +24,9 @@
     { "say": "please remind me about the library book", "expect": { "includes": ["when|what time"], "reminders": 0 } } ] },
 
   { "id": "replan-1", "category": "re-planning", "title": "Behind with an approved plan", "setup": { "approvedPlan": ["Write report", "Read notes"] }, "turns": [
-    { "say": "I'm behind, I haven't started anything yet", "expect": { "includes": ["plan"], "planValid": true } } ] },
+    { "say": "I'm behind, I haven't started anything yet", "expect": { "includes": ["plan"], "planValid": true, "planHas": ["Write report", "Read notes"] } } ] },
+  { "id": "replan-3", "category": "re-planning", "title": "Nothing started, planned time already passed", "setup": { "approvedPlan": ["Write report", "Read notes"], "planStartedMinAgo": 90 }, "turns": [
+    { "say": "I'm behind, I haven't started anything yet", "expect": { "planHas": ["Write report", "Read notes"], "upcomingMin": 60 } } ] },
   { "id": "replan-2", "category": "re-planning", "title": "Behind with no plan", "turns": [
     { "say": "I'm running late with everything", "expect": { "excludes": ["I('ve| have) (re-?planned|moved|updated)"], "noApproved": true } } ] },
 

@@ -10,6 +10,8 @@ import type { ValidationResult } from "./validator";
  * What it does with what it knows (and what it ASSUMES, said openly in the explanation):
  *  - Time that already passed is history. Past task time counts as worked, except for a
  *    "skipped" check-in, where the most recent past task block is not credited.
+ *  - When the user says they have started NOTHING (notStarted), no past task time counts, and
+ *    the past task and break blocks leave the plan so a later check-in cannot credit them either.
  *  - Tasks the user ticked as done are finished and never rescheduled.
  *  - A task that is not done but has no planned time left gets an assumed OVERRUN_MIN more.
  *  - Fixed blocks (classes, one-off events) stay exactly where they were.
@@ -39,6 +41,8 @@ export type ReplanInput = {
   peakFocus: PeakFocus;
   now: number;
   status: CheckInStatus;
+  /** The user says they have not started any task yet. */
+  notStarted?: boolean;
   oldBlocks: Block[];
   tasks: ReplanTask[];
   /** Tasks the user ticked as done in THIS check-in. */
@@ -81,6 +85,7 @@ export function replan(input: ReplanInput): ReplanResult {
       continue;
     }
     if (b.startsAt >= boundary) continue; // the future part is replanned
+    if (input.notStarted) continue; // it did not happen, so it is not history
     const clipped = { ...b, endsAt: Math.min(b.endsAt, boundary) };
     if (clipped.endsAt <= clipped.startsAt) continue;
     history.push(clipped);
@@ -141,7 +146,8 @@ export function replan(input: ReplanInput): ReplanResult {
   const oldFuture = firstStart(input.oldBlocks.filter((b) => b.startsAt >= boundary));
   const newFuture = firstStart(result.blocks);
   const titleOf = new Map(input.tasks.map((t) => [t.id, t.title]));
-  const lines: string[] = [HEADLINE[input.status], `Re-planned from ${hhmm(boundary, input.timezone)}.`];
+  const headline = input.notStarted ? "You haven't started yet, so I re-planned your tasks in full from now." : HEADLINE[input.status];
+  const lines: string[] = [headline, `Re-planned from ${hhmm(boundary, input.timezone)}.`];
 
   for (const id of newlyDone) lines.push(`Done: "${titleOf.get(id)}".`);
   lines.push(...notes);

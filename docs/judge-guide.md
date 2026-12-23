@@ -30,7 +30,7 @@ The demo account holds **sample data only** (the banner says so on every screen)
 | Limit | Value |
 |---|---|
 | Chat messages answered by the AI model | 5 per minute, 60 per day (demo account) |
-| New day plans read from your words | 6 per 24 hours |
+| New day plans read from your words | 20 per 24 hours (demo account) |
 | Praise messages | 3 per 24 hours |
 
 When a chat limit is reached, or every model provider is unavailable, Amani still answers with scripted replies and adds **"I'm in simple mode right now."** Buttons, focus sessions and simple reminders keep working.

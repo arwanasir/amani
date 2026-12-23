@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { prepareDay } from "../worker/day-service";
 import { account } from "../worker/routes/account";
 import { demo } from "../worker/routes/demo";
 import type { AppEnv, Bindings } from "../worker/types";
@@ -63,6 +64,23 @@ describe.skipIf(!configured)("demo account (live database)", () => {
     expect(await rows("messages", u.id)).toHaveLength(1);
     expect((await rows("profiles", u.id))[0]).toMatchObject({ display_name: "Demo" });
     expect(await rows("agent_runs", u.id)).toHaveLength(2); // one per reset, never cleared
+  }, 60_000);
+
+  it("the demo account may read 20 day plans a day, everyone else 6", async () => {
+    const u = await makeUser(true);
+    expect((await call(u.token, "POST", "/api/demo/reset", reset)).status).toBe(200);
+    const db = createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, { ...noSession, global: { headers: { authorization: `Bearer ${u.token}` } } });
+    const used = async (n: number) =>
+      admin.from("agent_runs").insert(Array.from({ length: n }, () => ({ user_id: u.id, kind: "intake", status: "ok", tool_calls: [], input_tokens: 0, output_tokens: 0, duration_ms: 1 })));
+    const status = async (demoUser: boolean) => {
+      const r = await prepareDay({ env, db, userId: u.id, demo: demoUser });
+      return "fail" in r ? r.fail.status : 200;
+    };
+    expect((await used(6)).error).toBeNull();
+    expect(await status(false)).toBe(429);
+    expect(await status(true)).toBe(200);
+    expect((await used(14)).error).toBeNull();
+    expect(await status(true)).toBe(429);
   }, 60_000);
 
   it("the demo account cannot be deleted from the app", async () => {

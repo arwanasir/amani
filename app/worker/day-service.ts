@@ -20,6 +20,8 @@ import type { Bindings } from "./types";
 
 /** Model calls are a shared free resource (Groq free plan is per organisation): cap per user. */
 export const DAILY_INTAKE_CAP = 6;
+/** Several judges share the one demo account. */
+export const DEMO_INTAKE_CAP = 20;
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -27,6 +29,8 @@ export type Deps = {
   env: Bindings;
   db: SupabaseClient;
   userId: string;
+  /** The judges' demo account. */
+  demo?: boolean;
   /** Replaces the real model call (tests only). */
   call?: ModelCaller;
 };
@@ -65,11 +69,12 @@ export async function prepareDay(d: Deps): Promise<{ fail: Fail } | { prep: Prep
     .eq("kind", "intake")
     .gte("created_at", since);
   if (capErr) return { fail: { status: 500, body: { error: "db_error" } } };
-  if ((count ?? 0) >= DAILY_INTAKE_CAP) {
+  const cap = d.demo ? DEMO_INTAKE_CAP : DAILY_INTAKE_CAP;
+  if ((count ?? 0) >= cap) {
     return {
       fail: {
         status: 429,
-        body: { error: "daily_limit", message: `Free-tier limit: ${DAILY_INTAKE_CAP} day plans per 24 hours. Try again later.` },
+        body: { error: "daily_limit", message: `Free-tier limit: ${cap} day plans per 24 hours. Try again later.` },
       },
     };
   }

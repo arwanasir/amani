@@ -398,7 +398,7 @@ async function runTool(d: CompanionDeps, tc: ToolCall): Promise<AgentMessage[] |
 
 /** The same deterministic planner as the scripted chat, fed with the model's structured tasks. */
 async function planFromTasks(d: CompanionDeps, tasks: ParsedTask[]): Promise<AgentMessage[]> {
-  const deps = { env: d.env, db: d.db, userId: d.userId };
+  const deps = { env: d.env, db: d.db, userId: d.userId, demo: d.demo };
   const p = await prepareDay(deps);
   if ("fail" in p) {
     const m = typeof p.fail.body.message === "string" ? p.fail.body.message : null;

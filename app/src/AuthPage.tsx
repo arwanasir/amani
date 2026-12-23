@@ -66,8 +66,8 @@ export default function AuthPage() {
         </label>
         {mode === 'signup' && (
           <p className="muted">
-            You must be 18 or older. Amani uses free AI services: your messages, name, tasks and schedule are sent
-            to them, and the provider may review them and use them to improve its products. Please do not type
+            You must be 18 or older. Amani uses free AI services: your messages, name, tasks, schedule and the
+            facts it remembers about you are sent to them, and the provider may review them and use them to improve its products. Please do not type
             anything sensitive.
           </p>
         )}

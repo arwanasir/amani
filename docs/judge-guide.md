@@ -43,7 +43,9 @@ When a chat limit is reached, or every model provider is unavailable, Amani stil
 
 ## Privacy
 
-Chat messages and the minimum context needed (name, role, tasks, today's schedule) are sent to an AI provider (Google Gemini or Groq). On free tiers the provider **may keep prompts, use them to improve its products, and have people review them**. Use made-up details.
+Chat messages and the minimum context needed (name, role, tasks, today's schedule, weekly commitments and the facts Amani remembers) are sent to an AI provider (Google Gemini or Groq). On free tiers the provider **may keep prompts, use them to improve its products, and have people review them**. Use made-up details.
+
+Facts you mention can be saved and are listed, with a delete button each, in **Settings > What Amani remembers**. Chat messages, tool inputs and Amani's replies are also kept in your activity log.
 
 ## Blocking websites (optional)
 

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelCaller } from "../worker/intake";
 import type { ModelResponse } from "../worker/llm";
 import { ModelError } from "../worker/llm";
-import { chat, testHooks } from "../worker/routes/chat";
+import { chat, saysMoreThanReminder, testHooks } from "../worker/routes/chat";
 import type { AppEnv, Bindings } from "../worker/types";
 
 /** Live database, throwaway users, FAKE model (no Groq quota used). Needs migrations 0003 and 0004. */
@@ -40,6 +40,11 @@ const task = (title: string, over: Record<string, unknown> = {}) => ({
   start_time: null,
   estimate_guessed: false,
   ...over,
+});
+
+it("tells a plain reminder from a message that also says something else", () => {
+  for (const t of ["remind me to stretch in 5 minutes", "ok, please remind me to call mom at 5pm", "can you remind me tomorrow"]) expect(saysMoreThanReminder(t)).toBe(false);
+  for (const t of ["my circuits exam is on 12 January, and remind me to stretch in 30 minutes", "I feel so tired today. remind me to sleep at 10pm"]) expect(saysMoreThanReminder(t)).toBe(true);
 });
 
 describe.skipIf(!configured)("companion chat (live database, fake model)", () => {
@@ -155,11 +160,14 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     if (!ready) ctx.skip();
     const u = await makeUser();
     await ready0(u);
-    fakeModel(toolCall("On it! Here's a first draft.", "plan_day", { tasks: [task("Write report", { estimate_min: 60 }), task("Call mom")] }));
+    fakeModel(
+      toolCall(null, "plan_day", { tasks: [task("Write report", { estimate_min: 60 }), task("Call mom")] }),
+      chatText("On it! Here's a first draft."),
+    );
     const r = await say(u.token, "i need to write my report and call mom");
     const texts = r.filter((m) => m.role === "agent").map((m) => m.text);
-    expect(texts[0]).toBe("On it! Here's a first draft.");
-    expect(texts[1]).toContain("Nothing is applied until you approve it.");
+    expect(texts[0]).toContain("On it! Here's a first draft.\n\n→ ");
+    expect(texts[0]).toContain("Nothing is applied until you approve it.");
     expect(r.at(-1)!.card).toMatchObject({ type: "plan", messageKind: "proposed" });
     expect(await plansOf(u.id)).toEqual(["proposed"]);
   });
@@ -234,7 +242,7 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     await ready0(u);
     fakeModel({ ...toolCall("Ok", "set_reminder", { what: "stretch", minutes_from_now: 10 }), model: "gemini-3.6-flash" });
     await say(u.token, "ping me to stretch in a bit");
-    const { data } = await admin.from("agent_runs").select("model, list_cost_usd, tool_calls").eq("user_id", u.id).single();
+    const { data } = await admin.from("agent_runs").select("model, list_cost_usd, tool_calls").eq("user_id", u.id).eq("kind", "chat").single();
     expect(data!.model).toBe("gemini-3.6-flash");
     expect(Number(data!.list_cost_usd)).toBeGreaterThan(0);
     expect(JSON.stringify(data!.tool_calls)).toContain("stretch");
@@ -245,6 +253,113 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     const sixth = await say(u.token, "and one more thing");
     expect(calls).toBe(0);
     expect(sixth.at(-1)!.text).toContain("I'm in simple mode right now.");
+  }, 90_000);
+
+  const toolMessages = () =>
+    (JSON.parse(sent) as [{ messages: { role: string; content: string }[] }])[0].messages.filter((m) => m.role === "tool").map((m) => m.content);
+  const rows = async (id: string) =>
+    (await admin.from("agent_runs").select("kind, status, input, output, tool_calls").eq("user_id", id).order("created_at")).data ?? [];
+
+  it("feeds tool results back, lets the model write the reply, and logs every iteration", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    fakeModel(toolCall("Setting it", "set_reminder", { what: "call mom", minutes_from_now: 30 }), chatText("Done, I'll nudge you about mom."));
+    const r = await say(u.token, "remind me about mom in a bit please");
+    expect(calls).toBe(2);
+    expect(toolMessages()[0]).toContain("Reminder set");
+    expect(r.at(-1)!.text).toMatch(/^Done, I'll nudge you about mom\.\n\n→ Reminder set/);
+    const log = await rows(u.id);
+    expect(log.map((x) => x.kind).sort()).toEqual(["chat", "chat_step", "reminder"]);
+    expect(new Set(log.filter((x) => x.kind.startsWith("chat")).map((x) => (x.input as { turn: string }).turn)).size).toBe(1);
+    expect(JSON.stringify(log)).toContain("Done, I'll nudge you about mom.");
+  });
+
+  it("tells the model about a refusal, never runs the same call twice, and stops after 3 calls", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    const again = toolCall(null, "set_reminder", { what: "stretch", minutes_from_now: 20 });
+    fakeModel(again, again, { ...again, text: null });
+    const r = await say(u.token, "ping me to stretch, over and over");
+    expect(calls).toBe(3);
+    expect((JSON.parse(sent) as [{ toolChoice: string }])[0].toolChoice).toBe("none");
+    expect(toolMessages()[1]).toContain("Already done");
+    expect((await admin.from("reminders").select("id").eq("user_id", u.id)).data).toHaveLength(1);
+    expect(r.at(-1)!.text).toContain("Reminder set"); // no final text: the code's own sentence
+
+    fakeModel(toolCall(null, "update_settings", { daily_focus_goal_min: 99999 }), chatText("That goal is too big, pick something under a day."));
+    await say(u.token, "goal 99999 minutes");
+    expect(toolMessages()[0]).toContain('"done":false');
+  });
+
+  it("saves a fact, sends it with the next call, and can forget it", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    fakeModel(toolCall(null, "remember_fact", { key: "Exam", value: "Circuits on 12 January" }), chatText("Noted, good luck."));
+    const r = await say(u.token, "my circuits exam is on 12 january by the way");
+    expect(r.at(-1)!.text).toContain("Saved to memory: exam: Circuits on 12 January");
+
+    fakeModel(chatText("Yes, on the 12th."));
+    await say(u.token, "do you know when my exam is");
+    expect(sent).toContain("- exam: Circuits on 12 January");
+
+    fakeModel(toolCall(null, "forget_fact", { key: "exam" }), chatText("Forgotten."));
+    await say(u.token, "forget my exam");
+    expect((await admin.from("facts").select("key").eq("user_id", u.id)).data).toEqual([]);
+  }, 60_000);
+
+  it("a fact and a reminder in one message are both handled, and the reminder still works without the model", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    const both: ModelResponse = {
+      ...chatText(""),
+      text: null,
+      toolCalls: [
+        ["remember_fact", { key: "exam", value: "12 January" }],
+        ["set_reminder", { what: "stretch", minutes_from_now: 30 }],
+      ].map(([name, args], i) => ({ id: `b${i}`, type: "function" as const, function: { name: name as string, arguments: JSON.stringify(args) } })),
+    };
+    fakeModel(both, chatText("Both noted."));
+    await say(u.token, "my circuits exam is on 12 January, and remind me to stretch in 30 minutes");
+    expect((await admin.from("facts").select("key").eq("user_id", u.id)).data).toHaveLength(1);
+    expect((await admin.from("reminders").select("id").eq("user_id", u.id)).data).toHaveLength(1);
+
+    fakeModel(new ModelError("model_http_429", 429));
+    const r = await say(u.token, "that was a long lecture, and remind me to eat in 20 minutes");
+    expect(r.at(-1)!.text).toContain("Done. I'll remind you");
+  }, 60_000);
+
+  it("keeps a worst-case turn inside the 50 subrequests of the free Worker", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await ready0(u);
+    const three: ModelResponse = {
+      ...chatText(""),
+      text: null,
+      toolCalls: [
+        ["plan_day", { tasks: [task("Write report", { estimate_min: 60 }), task("Call mom"), task("Read notes")] }],
+        ["add_commitment", { title: "Lab", days_of_week: [1], start_time: "14:00", end_time: "15:00" }],
+        ["set_reminder", { what: "water", minutes_from_now: 15 }],
+      ].map(([name, args], i) => ({ id: `w${i}`, type: "function" as const, function: { name: name as string, arguments: JSON.stringify(args) } })),
+    };
+    fakeModel(three, chatText("All sorted."));
+    const real = globalThis.fetch;
+    let fetches = 0;
+    globalThis.fetch = ((...a: Parameters<typeof fetch>) => {
+      fetches += 1;
+      return real(...a);
+    }) as typeof fetch;
+    try {
+      await say(u.token, "sort my whole day, add the lab and remind me to drink water");
+    } finally {
+      globalThis.fetch = real;
+    }
+    console.log(`worst-case chat turn: ${fetches} database/auth requests`);
+    // Model calls are faked here; a full fallback down the chain costs at most 3 calls x 4 providers.
+    expect(fetches).toBeLessThanOrEqual(50 - 12);
   });
 
   it("over the daily cap, or if the model is down, the scripted chat still answers", async (ctx) => {
@@ -268,5 +383,5 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     expect(calls).toBe(0);
     expect(capped.at(-1)!.card).toMatchObject({ type: "plan" });
     expect(capped.at(-1)!.text).toContain("I'm in simple mode right now.");
-  });
+  }, 90_000);
 });

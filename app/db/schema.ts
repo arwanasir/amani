@@ -8,6 +8,7 @@ import {
   pgEnum,
   pgPolicy,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
@@ -279,6 +280,18 @@ export const reminders = pgTable(
     createdAt: createdAt(),
   },
   () => ownRows("reminders"),
+).enableRLS();
+
+/** Durable things Amani was told to remember ("exam_date": "12 January"). The user sees and deletes them in Settings. */
+export const facts = pgTable(
+  "facts",
+  {
+    userId: userId(),
+    key: text("key").notNull(),
+    value: text("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.key] }), ...ownRows("facts")],
 ).enableRLS();
 
 /** Log of every agent action. Users read it; only the server writes it. */

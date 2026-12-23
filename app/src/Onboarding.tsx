@@ -214,7 +214,7 @@ export default function Onboarding({
         <section className="panel">
           <h2>Delete my account and data</h2>
           <p className="muted">
-            This permanently removes your account, tasks, plans, check-ins, focus sessions and activity log. It cannot be
+            This permanently removes your account, tasks, plans, check-ins, focus sessions, remembered facts and activity log. It cannot be
             undone. Type DELETE to confirm.
           </p>
           <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} aria-label="Type DELETE to confirm" />

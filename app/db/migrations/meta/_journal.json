@@ -43,6 +43,13 @@
       "when": 1797836765967,
       "tag": "0005_zippy_vengeance",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798017429392,
+      "tag": "0006_safe_harpoon",
+      "breakpoints": true
     }
   ]
 }

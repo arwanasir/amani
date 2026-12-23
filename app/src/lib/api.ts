@@ -263,3 +263,32 @@ export const resetDemo = () =>
   api<{ ok: true }>('/api/demo/reset', { method: 'POST', body: JSON.stringify({ confirm: 'RESET', tz: browserZone() }) })
 
 export const markNudgesRead = () => api<{ ok: true }>('/api/nudges/read', { method: 'POST' })
+
+export type HomeData = {
+  /** Server clock (ms), used to correct a wrong clock on this device. */
+  now: number
+  today: string
+  /** The day the plan is for: today, or tomorrow once working hours are over. */
+  day: string
+  timezone: string
+  name: string | null
+  status: 'proposed' | 'approved' | null
+  blocks: (Block & { done: boolean })[]
+  unscheduled: Unscheduled[]
+  proposal: {
+    planId: string
+    flagged: boolean
+    explanation: string | null
+    isReplan: boolean
+    changes: { kind: 'moved' | 'added' | 'removed'; title: string; from: string | null; to: string | null }[]
+  } | null
+  focus: {
+    goalMin: number
+    focusedMin: number
+    active: { taskId: string | null; goal: string | null; plannedMin: number; startedAt: string } | null
+  }
+  watching: { at: string; kind: 'reminder' | 'block_start' | 'behind' | 'midday' | 'eod'; title: string | null } | null
+  actions: { at: string; label: string }[]
+}
+
+export const getHome = () => api<HomeData>('/api/home')

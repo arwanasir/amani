@@ -65,7 +65,7 @@ export default function Activity() {
                 {r.kind} ({r.status})
               </span>
               <span className="muted">
-                {new Date(r.createdAt).toLocaleString()}, {r.model ?? 'no model'}, {r.inputTokens + r.outputTokens}{' '}
+                {new Date(r.createdAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}, {r.model ?? 'no model'}, {r.inputTokens + r.outputTokens}{' '}
                 tokens, {(r.durationMs / 1000).toFixed(1)} s, {usd(r.listCostUsd)} at list price
               </span>
               {r.tools.map((t, i) => (

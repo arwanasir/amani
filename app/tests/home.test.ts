@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, nextWatch, planChanges } from "../worker/home";
+import { actionLabel, briefing, nextWatch, planChanges } from "../worker/home";
 import type { HomeBlock } from "../worker/home";
 import type { NudgeInput } from "../worker/nudges";
 import { localToUtc } from "../worker/time";
@@ -18,6 +18,13 @@ describe("planChanges", () => {
       { kind: "removed", title: "Email", from: iso("10:15"), to: null },
       { kind: "moved", title: "Report", from: iso("09:00"), to: iso("10:30") },
       { kind: "added", title: "Call", from: null, to: iso("13:00") },
+    ]);
+  });
+  it("lists the running task when its remainder moves later", () => {
+    const proposed = [block("a", "Report", "09:00", "09:30"), block("b", "Email", "09:30", "10:00"), block("a", "Report", "10:00", "10:30"), block("c", "Gym", "11:00", "12:00")];
+    expect(planChanges(approved, proposed, new Set(), L("09:25"))).toEqual([
+      { kind: "moved", title: "Email", from: iso("10:15"), to: iso("09:30") },
+      { kind: "moved", title: "Report", from: iso("09:00"), to: iso("10:00") },
     ]);
   });
   it("does not call a finished task removed, and ignores breaks", () => {
@@ -72,5 +79,19 @@ describe("actionLabel", () => {
     expect(actionLabel(row("schedule", {}, { planId: "p" }, "failed"))).toBeNull();
     expect(actionLabel(row("chat", {}, { reply: "Done!" }))).toBeNull();
     expect(actionLabel(row("command", { command: "plan_card_approve" }, { reply: "That plan isn't waiting for a decision any more." }))).toBeNull();
+  });
+});
+
+describe("briefing", () => {
+  const blocks = [block("a", "Report", "09:00", "10:00"), block("b", "Email", "10:15", "10:45")];
+  const hhmm = (ms: number) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(ms);
+  const who = { name: "Sara", part: "morning" };
+  it("says what is on now, or what is next", () => {
+    expect(briefing(blocks, "approved", who, L("09:30"), hhmm)).toBe('Good morning, Sara. 2 tasks are left today. Right now it is "Report", until 10:00.');
+    expect(briefing(blocks, "approved", who, L("10:05"), hhmm)).toBe('Good morning, Sara. One task is left today. Next is "Email" at 10:15.');
+  });
+  it("asks for the OK on a proposal, and steps aside when nothing is left", () => {
+    expect(briefing(blocks, "proposed", who, L("08:00"), hhmm)).toContain("waiting for your OK");
+    expect(briefing(blocks, "approved", who, L("11:00"), hhmm)).toBeNull();
   });
 });

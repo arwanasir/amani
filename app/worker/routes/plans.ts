@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
 import { decidePlanRow } from "../plan-decide";
+import { logRun, ruleRun } from "../runs";
 import { loadCurrentPlan } from "../current-plan";
 import type { AppEnv } from "../types";
 
@@ -24,6 +25,9 @@ async function decide(c: import("hono").Context<AppEnv>, status: "approved" | "r
   const r = await decidePlanRow(c.get("db"), c.get("userId"), id, status);
   if (r === "db_error") return c.json({ error: "db_error" }, 500);
   if (r === "not_found_or_not_proposed") return c.json({ error: "not_found_or_not_proposed" }, 404);
+  // Same record as a decision made on the chat card, so it shows under "What I did".
+  const reply = status === "approved" ? "Approved." : "Okay, I dropped that proposal.";
+  await logRun(c.env, ruleRun(c.get("userId"), "command", { command: `plan_card_${status === "approved" ? "approve" : "reject"}` }, { reply }));
   return c.json({ ok: true, status });
 }
 

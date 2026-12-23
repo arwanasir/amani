@@ -8,6 +8,12 @@ describe("parseIntent", () => {
     expect(parseIntent("All good")).toEqual({ kind: "checkin", status: "on_track" });
     expect(parseIntent("I finished early")).toEqual({ kind: "checkin", status: "done_early" });
   });
+  it("reads 'nothing started', but not when it is about one task", () => {
+    for (const s of ["I haven't started anything yet", "I'm behind, I haven't started anything yet", "havent started yet"]) {
+      expect(parseIntent(s), s).toEqual({ kind: "checkin", status: "behind", notStarted: true });
+    }
+    expect(parseIntent("I haven't started the lab report")).toBeNull();
+  });
   it("reads finished tasks", () => {
     expect(parseIntent("I finished the physics report")).toEqual({ kind: "finished", what: "physics report" });
     expect(parseIntent("done with emails")).toEqual({ kind: "finished", what: "emails" });

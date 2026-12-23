@@ -8,7 +8,7 @@ import { CRISIS, parseGoal, parseHours, parseName, parseTone } from "./chat";
  */
 
 export type Intent =
-  | { kind: "checkin"; status: "behind" | "on_track" | "done_early" }
+  | { kind: "checkin"; status: "behind" | "on_track" | "done_early"; notStarted?: boolean }
   | { kind: "finished"; what: string }
   | { kind: "start_focus"; minutes?: number; goal?: string }
   | { kind: "summary" }
@@ -55,6 +55,10 @@ export function parseIntent(raw: string): Intent | null {
   const t = text.toLowerCase();
 
   // Check-ins (also the chips on nudges).
+  // Only when it is about everything: "I haven't started the lab report" is one task, not all.
+  if (/^(i'?m behind,? (and )?)?(i )?(haven'?t|have not|didn'?t|did not) (even )?(start|started|done|do)( (on )?(anything|a thing))?( yet)?$/.test(t)) {
+    return { kind: "checkin", status: "behind", notStarted: true };
+  }
   if (/^(i'?m|im|i am) (a bit |a little |somewhat |really |quite )?(behind|late)( on (my )?(plan|schedule|day|things))?$/.test(t) || /^(running|i'?m running|i am running) (a bit |a little )?(behind|late)$/.test(t) || /^behind$/.test(t)) {
     return { kind: "checkin", status: "behind" };
   }

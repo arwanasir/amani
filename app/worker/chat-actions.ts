@@ -38,7 +38,7 @@ const TROUBLE = (state: ChatState) => say(state, "I couldn't do that just now, s
 export async function runIntent(d: ActionDeps, intent: Intent, state: ChatState): Promise<AgentMessage[]> {
   switch (intent.kind) {
     case "checkin":
-      return checkinTurn(d, state, { status: intent.status, doneTaskIds: [] });
+      return checkinTurn(d, state, { status: intent.status, doneTaskIds: [], notStarted: intent.notStarted });
     case "finished":
       return finishedTurn(d, state, intent.what);
     case "start_focus":

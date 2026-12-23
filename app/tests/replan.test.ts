@@ -68,6 +68,17 @@ describe("replan", () => {
     expect(r.explanation).toContain('"Task A" now starts at 10:00');
   });
 
+  it("counts no passed time when nothing was started, so no task shrinks", () => {
+    const r = run("11:30", "behind", { notStarted: true });
+    const minutes = (id: string) => r.blocks.filter((b) => b.taskId === id).reduce((s, b) => s + (b.endsAt - b.startsAt) / MIN, 0);
+    expect([minutes("A"), minutes("B")]).toEqual([120, 60]);
+    // the blocks that never happened are gone, so a later check-in cannot credit them; fixed events stay
+    expect(r.blocks.filter((b) => b.kind !== "commitment" && b.startsAt < at("11:30"))).toEqual([]);
+    expect(r.blocks.some((b) => b.title === "Gym")).toBe(true);
+    expect(r.explanation).toContain("haven't started yet");
+    expect(r.explanation).not.toContain("assumed");
+  });
+
   it("assumes a small overrun for a task whose time is used up but is not done, and says so", () => {
     const r = run("11:30", "behind");
     expect(r.explanation).toContain(`assumed ${OVERRUN_MIN} more minutes`);

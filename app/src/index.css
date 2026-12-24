@@ -1,24 +1,29 @@
 /* Design tokens and base styles. Calm and minimal: light, one accent, clear cards. */
 :root {
-  --bg: #f7f7f5;
-  --surface: #ffffff;
-  --border: #e7e5e0;
-  --border-strong: #d4d1ca;
-  --text-h: #1c1b1f;
-  --text: #55534d; /* secondary text, 7.5:1 on white */
-  --accent: #0f766e;
-  --accent-hover: #115e59;
-  --accent-bg: #e6f4f2;
-  --accent-border: #9fd3cd;
-  --ok: #15803d;
-  --ok-bg: #e8f5ec;
+  --bg: oklch(96.8% 0.016 82);
+  --surface: oklch(99.2% 0.008 85);
+  --border: oklch(90% 0.022 75);
+  --border-strong: oklch(80% 0.03 72);
+  --text-h: oklch(22% 0.03 50);
+  --text: oklch(40% 0.03 55);
+  --accent: oklch(45% 0.12 38);
+  --accent-hover: oklch(38% 0.11 38);
+  --accent-bg: oklch(91.5% 0.045 75);
+  --accent-border: oklch(82% 0.08 65);
+  --ok: oklch(42% 0.08 150);
+  --ok-bg: oklch(93% 0.04 150);
   --warn: #92400e;
   --warn-bg: #fef6e7;
   --warn-border: #f1c27a;
   --danger: #b42318;
-  --shadow: 0 1px 2px rgba(28, 27, 31, 0.04), 0 1px 3px rgba(28, 27, 31, 0.06);
+  --shadow: 0 1px 2px oklch(30% 0.05 50 / 0.06), 0 12px 32px -16px oklch(30% 0.08 50 / 0.22);
+  --amani-light: oklch(93% 0.09 85);
+  --amani: oklch(80% 0.14 65);
+  --amani-deep: oklch(62% 0.17 42);
+  --amani-ink: oklch(24% 0.05 40);
+  --serif: 'Fraunces', Georgia, serif;
 
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --sans: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: ui-monospace, Consolas, monospace;
   --radius: 12px;
   --radius-sm: 10px;
@@ -51,7 +56,7 @@ body {
 h1,
 h2,
 h3 {
-  font-family: var(--sans);
+  font-family: var(--serif);
   font-weight: 600;
   color: var(--text-h);
   letter-spacing: -0.01em;

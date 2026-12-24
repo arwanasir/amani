@@ -1,21 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import AmaniPanel from './AmaniPanel'
+import { AskCard, Composer, Hero, SideNotes } from './AmaniPanel'
 import Timeline from './Timeline'
 import { primeSound } from './lib/alert'
 import { ApiError, decidePlan, getChat, getHome, markNudgesRead, sendChat, sendChatAction, startFocus } from './lib/api'
 import type { ChatMessage, HomeData } from './lib/api'
+import type { MarkState } from './lib/mark'
 
-/** The home screen: your day on the left, what Amani is doing about it on the right. */
+/** The home screen: what Amani is doing, anything it needs from you, then your day. */
 export default function Home({
   onProfileChanged,
   onNudgesRead,
   onFocus,
   onConversation,
+  onMood,
 }: {
   onProfileChanged: () => void
   onNudgesRead: () => void
   onFocus: () => void
   onConversation: () => void
+  /** Tells the side menu which face to show. */
+  onMood: (mood: MarkState) => void
 }) {
   const [data, setData] = useState<HomeData | null>(null)
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -58,6 +62,11 @@ export default function Home({
     const t = setInterval(() => setNow(Date.now() + offset), 15_000)
     return () => clearInterval(t)
   }, [offset])
+
+  const mood: MarkState = busy ? 'planning' : data?.proposal ? 'needs' : data?.focus.active ? 'focusing' : data?.watching ? 'watching' : 'idle'
+  useEffect(() => {
+    onMood(mood)
+  }, [mood, onMood])
 
   /** Runs one change, then reloads so the screen shows what was really saved. */
   async function run(work: () => Promise<void>): Promise<boolean> {
@@ -115,18 +124,14 @@ export default function Home({
   if (!data) return <p className="muted">Loading your day...</p>
 
   return (
-    <div className="today-grid">
-      <Timeline data={data} now={now} busy={busy} onStart={start} />
-      <AmaniPanel
-        data={data}
-        messages={messages}
-        busy={busy}
-        error={error}
-        onSend={send}
-        onDecide={decide}
-        onFocus={onFocus}
-        onConversation={onConversation}
-      />
+    <div className="today">
+      <Hero data={data} state={mood} now={now} messages={messages} busy={busy} error={error} onFocus={onFocus} onConversation={onConversation} />
+      <AskCard data={data} busy={busy} onDecide={decide} />
+      <div className="today-grid">
+        <Timeline data={data} now={now} busy={busy} onStart={start} />
+        <SideNotes data={data} />
+      </div>
+      <Composer data={data} messages={messages} busy={busy} onSend={send} />
     </div>
   )
 }

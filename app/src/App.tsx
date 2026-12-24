@@ -6,10 +6,13 @@ import Activity from './Activity'
 import Focus from './Focus'
 import Chat from './Chat'
 import Home from './Home'
+import Mark from './Mark'
 import Settings from './Settings'
 import { getFocusToday, getProfile, getUnreadNudges, resetDemo } from './lib/api'
 import type { Profile } from './lib/api'
 import { sendNudge } from './lib/extension'
+import { MARK_LABELS } from './lib/mark'
+import type { MarkState } from './lib/mark'
 import { supabase } from './lib/supabase'
 
 const loading = <main className="narrow"><p className="muted">Loading...</p></main>
@@ -31,6 +34,7 @@ function SignedIn({ session }: { session: Session }) {
   const [failed, setFailed] = useState(false)
   const [view, setView] = useState<View>('today')
   const [unread, setUnread] = useState(0)
+  const [mood, setMood] = useState<MarkState>('watching')
 
   useEffect(() => {
     getProfile()
@@ -96,7 +100,7 @@ function SignedIn({ session }: { session: Session }) {
     <div className="shell">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">A</span>
+          <Mark state={profile ? mood : 'watching'} size={40} />
           Amani
         </div>
         <div className="user-actions">
@@ -131,6 +135,10 @@ function SignedIn({ session }: { session: Session }) {
                 )}
               </button>
             ))}
+            <p className="rail-now">
+              <span>Amani right now</span>
+              {MARK_LABELS[mood]}
+            </p>
           </nav>
         )}
         <main className={!profile || view === 'conversation' ? 'page page-chat' : view === 'today' ? 'page page-today' : 'page page-narrow'}>
@@ -151,6 +159,7 @@ function SignedIn({ session }: { session: Session }) {
               onNudgesRead={() => setUnread(0)}
               onFocus={() => setView('focus')}
               onConversation={() => setView('conversation')}
+              onMood={setMood}
             />
           ) : view === 'focus' ? (
             <Focus sites={profile.blockedSites} />

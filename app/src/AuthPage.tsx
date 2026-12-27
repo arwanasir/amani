@@ -85,6 +85,7 @@ export default function AuthPage() {
       >
         {mode === 'signin' ? 'New here? Create an account' : 'Have an account? Sign in'}
       </button>
+      <a href="/waitlist">Would you pay for Amani? Tell us</a>
       </div>
     </main>
   )

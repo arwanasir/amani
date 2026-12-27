@@ -16,6 +16,7 @@ import { plans } from "./routes/plans";
 import { praise } from "./routes/praise";
 import { profile } from "./routes/profile";
 import { runs } from "./routes/runs";
+import { waitlist } from "./routes/waitlist";
 import type { AppEnv, Bindings } from "./types";
 
 const app = new Hono<AppEnv>();
@@ -38,6 +39,7 @@ app.route("/api/demo", demo);
 app.route("/api/facts", facts);
 app.route("/api/home", home);
 app.route("/api/days", days);
+app.route("/api/waitlist", waitlist);
 
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 

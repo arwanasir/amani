@@ -103,5 +103,31 @@ export function decideNudge(i: NudgeInput): Nudge | null {
   return null;
 }
 
+/** Choices offered in Settings, in minutes. 0 = off. */
+export const WATER_CHOICES = [0, 60, 90, 120] as const;
+
+/** Messages the user asked for (reminders, water) do not count against the daily maximum of check-ins. */
+export const countsAsCheckIn = (key: string) => !key.startsWith("reminder:") && !key.startsWith("water:");
+
+/**
+ * A water reminder, if one is due: one per interval of the working day, the first after one full interval.
+ * The key names the interval, so each is sent once and missed ones are not piled up.
+ */
+export function waterNudge(i: {
+  nowMs: number;
+  tz: string;
+  workStart: string;
+  workEnd: string;
+  everyMin: number;
+  sentKeys: ReadonlySet<string>;
+}): { key: string; text: string } | null {
+  if (i.everyMin <= 0 || !inWorkingHours(i.nowMs, i.tz, i.workStart, i.workEnd)) return null;
+  const day = localDay(i.nowMs, i.tz);
+  const slot = Math.floor((i.nowMs - localToUtc(day, i.workStart, i.tz)) / (i.everyMin * MIN));
+  const key = `water:${day}:${slot}`;
+  if (slot < 1 || i.sentKeys.has(key)) return null;
+  return { key, text: "Time for some water." };
+}
+
 export const startOfLocalDayMs = (nowMs: number, tz: string) => localToUtc(localDay(nowMs, tz), "00:00", tz);
 export { HOUR };

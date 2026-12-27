@@ -17,13 +17,14 @@ The demo account holds **sample data only** (the banner says so on every screen)
 ## Try it (about 5 minutes)
 
 1. Sign in, then press **Reset demo data** at the top. This gives you a fresh sample plan for today (or for tomorrow, if it is already evening).
-2. **Approve the plan.** In **Chat**, look at the plan card, press **Why this?**, then **Approve**. Nothing is applied without your approval.
+2. **Approve the plan.** On **Today**, the **Needs your OK** card asks before anything applies. Check the times in the day below, then press **Approve**.
 3. **Estimate calibration.** The sample history shows tasks taking about a third longer than estimated, so the plan allows more time than the raw estimate.
-4. **Re-plan.** Type `I'm behind` and follow the buttons. Amani proposes a new plan and says what moved.
+4. **Re-plan.** Type `I'm behind` in the box at the bottom and follow the buttons. Amani proposes a new plan and lists what would move. Press **Approve** or **Keep as is**.
 5. **Focus.** Type `focus for 5 minutes`. The Focus Room opens with a countdown; at zero it beeps and changes the tab title.
 6. **Reminder.** Type `remind me to call mom tomorrow at 9`, then answer `am`.
-7. **Talk to it.** Tell it how your day is going, in your own words.
-8. **Check the agent's work.** Open **Activity** to see the log of what the agent did, with the model used, tokens and time.
+7. **Talk to it.** Tell it how your day is going, in your own words. **Open the full conversation** shows the whole chat.
+8. **Take the plan with you.** With an approved plan, **Add to my calendar** downloads a file for Google Calendar or Outlook. It is a one-way copy, not a sync.
+9. **Check the agent's work.** Open **Activity** to see the log of what the agent did, with the model used, tokens and time.
 
 ## Limits you may meet (all run on free tiers)
 
@@ -45,7 +46,7 @@ When a chat limit is reached, or every model provider is unavailable, Amani stil
 
 Chat messages and the minimum context needed (name, role, tasks, today's schedule, weekly commitments and the facts Amani remembers) are sent to an AI provider (Google Gemini or Groq). On free tiers the provider **may keep prompts, use them to improve its products, and have people review them**. Use made-up details.
 
-Facts you mention can be saved and are listed, with a delete button each, in **Settings > What Amani remembers**. Chat messages, tool inputs and Amani's replies are also kept in your activity log.
+Facts you mention can be saved and are listed, with a delete button each, in **Settings > What I remember about you**. Chat messages, tool inputs and Amani's replies are also kept in your activity log.
 
 ## Blocking websites (optional)
 
@@ -53,4 +54,4 @@ Real blocking needs the browser extension ([install guide](extension-install.md)
 
 ## Not built yet
 
-Blocking apps on phones, calendar integration, other languages, pattern learning, and native apps.
+Blocking apps on phones, two-way calendar sync, other languages, pattern learning, and native apps.

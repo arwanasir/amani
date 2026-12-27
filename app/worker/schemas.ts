@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_BLOCKED_SITES, normalizeDomains } from "./domains";
+import { WATER_CHOICES } from "./nudges";
 
 export const time = z
   .string()
@@ -54,6 +55,7 @@ export const profileInput = z
     autonomy: z.enum(AUTONOMY),
     blockedSites: blockedSites.default([]),
     maxNudgesPerDay: z.number().int().min(0).max(12).optional(),
+    waterEveryMin: z.literal([...WATER_CHOICES]).optional(),
   })
   .refine((p) => p.workEnd > p.workStart, {
     message: "Work end must be after work start",

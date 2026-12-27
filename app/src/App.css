@@ -1137,3 +1137,13 @@ details > * + * { margin-top: 12px; }
   .log summary .log-num:last-child { display: none; }
   .log-more { padding-left: 0; }
 }
+
+.calendar-export { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 16px; }
+.calendar-export p { font-size: 14px; max-width: 48ch; }
+
+.price-choices { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.price-choices legend { font-weight: 700; margin-bottom: 8px; }
+.auth-card .price-choices label, .auth-card label.check { flex-direction: row; align-items: center; gap: 8px; }
+.price-choices input, label.check input { width: auto; }
+.trap { position: absolute; left: -9999px; }
+.auth-card a { color: var(--accent); }

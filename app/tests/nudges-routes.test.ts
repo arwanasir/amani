@@ -143,6 +143,16 @@ describe.skipIf(!configured)("reminders and nudges (live database)", () => {
     expect(await unread(on.token)).toBe(1);
   });
 
+  it("sends a water reminder once, even with check-ins off", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser({ max_nudges_per_day: 0, water_every_min: 60 });
+    const now = quietNow();
+    await runNudges(env, now, [u.id]);
+    await runNudges(env, now + 5 * 60_000, [u.id]); // same hour: nothing new
+    const rows = await nudgeRows(u.id);
+    expect(rows.map((r) => r.text)).toEqual(["Time for some water."]);
+  });
+
   it("serves 25 users with due reminders and plans in far fewer than 50 requests", async (ctx) => {
     if (!ready) ctx.skip();
     const ids: string[] = [];

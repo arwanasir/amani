@@ -1,5 +1,15 @@
 import type { HomeData } from './lib/api'
+import { calendarBlocks, toIcs } from './lib/ics'
 import { clockIn, longDay } from './lib/time'
+
+function download(day: string, blocks: HomeData['blocks']) {
+  const url = URL.createObjectURL(new Blob([toIcs(day, blocks, Date.now())], { type: 'text/calendar;charset=utf-8' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `amani-${day}.ics`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 /** The day itself: every block in order, with a line at the current time. */
 export default function Timeline({
@@ -76,6 +86,15 @@ export default function Timeline({
 
       {data.unscheduled.length > 0 && (
         <p className="warning">Did not fit: {data.unscheduled.map((u) => `${u.title} (${u.remainingMin} min)`).join(', ')}</p>
+      )}
+
+      {data.status === 'approved' && calendarBlocks(blocks).length > 0 && (
+        <div className="calendar-export">
+          <button type="button" className="secondary" onClick={() => download(data.day, blocks)}>
+            Add to my calendar
+          </button>
+          <p className="muted">Downloads a copy for Google Calendar or Outlook. It does not sync: after a re-plan, download again and remove old events.</p>
+        </div>
       )}
     </section>
   )

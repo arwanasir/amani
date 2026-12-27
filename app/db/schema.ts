@@ -110,6 +110,8 @@ export const profiles = pgTable(
     autonomy: autonomyEnum("autonomy").notNull().default("ask_first"),
     // Most proactive nudges Amani may send per local day (reminders you asked for do not count).
     maxNudgesPerDay: integer("max_nudges_per_day").notNull().default(4),
+    // Minutes between water reminders, 0 = off. Separate from the daily maximum above.
+    waterEveryMin: integer("water_every_min").notNull().default(0),
     blockedSites: text("blocked_sites").array().notNull().default(sql`'{}'`),
     createdAt: createdAt(),
   },
@@ -317,3 +319,14 @@ export const agentRuns = pgTable(
   },
   () => ownRowsReadOnly("agent_runs"),
 ).enableRLS();
+
+/**
+ * Public waitlist sign-ups. Not tied to an account. RLS is on with no policy and the
+ * migration revokes all access, so only the server (secret key) reads or writes it.
+ */
+export const waitlist = pgTable("waitlist", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  price: text("price").notNull(), // free, 2, 5, 10 (USD a month)
+  email: text("email").unique(), // optional
+  createdAt: createdAt(),
+}).enableRLS();

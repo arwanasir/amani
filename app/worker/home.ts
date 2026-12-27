@@ -115,6 +115,7 @@ const NUDGE_LABELS: Record<string, string> = {
 const SETTING_LABELS: Record<string, string> = {
   daily_focus_goal_min: "focus goal",
   max_nudges_per_day: "nudges",
+  water_every_min: "water reminders",
   work_start: "working hours",
   work_end: "working hours",
   peak_focus: "peak time",
@@ -148,7 +149,7 @@ export function actionLabel(r: ActionRow): string | null {
       return text ? `${verb}: ${text}` : verb;
     }
     case "nudge":
-      return NUDGE_LABELS[String(input.key)] ?? "Sent you a check-in";
+      return input.key === "water" ? "Reminded you to drink water" : (NUDGE_LABELS[String(input.key)] ?? "Sent you a check-in");
     case "settings": {
       if (input.area === "memory") {
         if (str(output.saved)) return `Remembered: ${output.saved}`;

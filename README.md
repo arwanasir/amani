@@ -12,6 +12,9 @@ A personal AI agent for an overloaded day: it plans your day, protects your focu
 - Chat companion that acts through tools: plans, reminders, focus sessions, finishing tasks, settings.
 - Check-ins, nudges and re-planning with an explanation of what moved.
 - Focus Room with timer and hour tracking, and praise based on what actually happened.
+- Optional water reminders during working hours.
+- Export of the approved plan to a calendar file (`.ics`). One-way, not a sync.
+- A public waitlist page (`/waitlist`) with price choices, to gauge interest.
 - A desktop browser extension that blocks the sites you choose during a focus session.
 - A tool loop: the model calls tools, code runs them with the approval rules, and the model answers from the results (at most 3 model calls a turn).
 - A memory of facts you mention, listed and deletable in Settings.
@@ -75,4 +78,4 @@ Create a user in Supabase, mark it with `app_metadata.demo = true` in the SQL ed
 
 ## Planned, not built
 
-Pattern learning, Arabic and other languages, class summaries and quizzes, water reminders, calendar integration, native apps, school and team versions.
+Pattern learning, Arabic and other languages, class summaries and quizzes, two-way calendar sync, native apps, school and team versions.

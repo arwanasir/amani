@@ -15,6 +15,7 @@ export type Profile = {
   blockedSites: string[]
   /** Most nudges Amani may send per day (0 = none). Reminders you ask for do not count. */
   maxNudgesPerDay?: number
+  waterEveryMin?: number
 }
 
 export class ApiError extends Error {

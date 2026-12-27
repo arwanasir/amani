@@ -1137,3 +1137,6 @@ details > * + * { margin-top: 12px; }
   .log summary .log-num:last-child { display: none; }
   .log-more { padding-left: 0; }
 }
+
+.calendar-export { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 16px; }
+.calendar-export p { font-size: 14px; max-width: 48ch; }

@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { decideNudge, inWorkingHours, nudgeExtras, startOfLocalDayMs } from "./nudges";
+import { countsAsCheckIn, decideNudge, inWorkingHours, nudgeExtras, startOfLocalDayMs, waterNudge } from "./nudges";
 import { logRuns, ruleRun } from "./runs";
 import { localDay } from "./time";
 import type { Bindings } from "./types";
@@ -24,6 +24,7 @@ type Prof = {
   work_end: string;
   daily_focus_goal_min: number;
   max_nudges_per_day: number;
+  water_every_min: number;
 };
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -83,11 +84,11 @@ export async function runNudges(
     out.push(message(r.user_id as string, `reminder:${r.id}`, `Reminder: ${r.text}${late ? " (this was due earlier; I could not deliver it on time)" : ""}`));
   }
 
-  // 2. Nudges, only for users inside their working hours with nudges on.
+  // 2. Nudges and water reminders, only for users inside their working hours with either one on.
   let profQ = db
     .from("profiles")
-    .select("user_id, timezone, work_start, work_end, daily_focus_goal_min, max_nudges_per_day")
-    .gt("max_nudges_per_day", 0)
+    .select("user_id, timezone, work_start, work_end, daily_focus_goal_min, max_nudges_per_day, water_every_min")
+    .or("max_nudges_per_day.gt.0,water_every_min.gt.0")
     .limit(MAX_USERS);
   if (userIds) profQ = profQ.in("user_id", userIds);
   const { data: profs, error: pe } = await profQ;
@@ -144,7 +145,7 @@ type CheckRow = { user_id: string; created_at: string };
 type BlockRow = { user_id: string; plan_id: string; id: string; task_id: string | null; title: string | null; starts_at: string; ends_at: string };
 type TaskRow = { user_id: string; id: string; status: string };
 
-/** At most one nudge per user, decided by `decideNudge` from rows fetched for all users at once. */
+/** At most one nudge per user (plus a water reminder if due), decided by `decideNudge` from rows fetched for all users at once. */
 async function dueNudges(db: SupabaseClient, profs: Prof[], nowMs: number): Promise<MessageRow[]> {
   if (profs.length === 0) return [];
   const ids = profs.map((p) => p.user_id);
@@ -180,7 +181,7 @@ async function dueNudges(db: SupabaseClient, profs: Prof[], nowMs: number): Prom
       workEnd: t5(p.work_end),
       maxPerDay: p.max_nudges_per_day,
       goalMin: p.daily_focus_goal_min,
-      sentToday: [...keys].filter((k) => !k.startsWith("reminder:")).length,
+      sentToday: [...keys].filter(countsAsCheckIn).length,
       sentKeys: keys,
       hasApprovedPlan: Boolean(planId),
       blocks: (blocksBy.get(p.user_id) ?? [])
@@ -193,6 +194,8 @@ async function dueNudges(db: SupabaseClient, profs: Prof[], nowMs: number): Prom
       checkInAtMs: (checksBy.get(p.user_id) ?? []).filter((r) => today(r.created_at)).map((r) => Date.parse(r.created_at)),
     });
     if (nudge) out.push(message(p.user_id, nudge.key, nudge.text, nudgeExtras(nudge.kind)));
+    const water = waterNudge({ nowMs, tz: p.timezone, workStart: t5(p.work_start), workEnd: t5(p.work_end), everyMin: p.water_every_min, sentKeys: keys });
+    if (water) out.push(message(p.user_id, water.key, water.text));
   }
   return out;
 }

@@ -6,7 +6,7 @@ import type { AppEnv } from "../types";
 
 // Database columns are snake_case; the API speaks camelCase.
 const COLUMNS =
-  "display_name, role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy, blocked_sites, max_nudges_per_day";
+  "display_name, role_type, timezone, work_start, work_end, peak_focus, tone, daily_focus_goal_min, autonomy, blocked_sites, max_nudges_per_day, water_every_min";
 
 /** The database returns times as "09:00:00"; the form sends "09:00". */
 const comparable = (v: unknown) => (typeof v === "string" && /^\d\d:\d\d:\d\d/.test(v) ? v.slice(0, 5) : JSON.stringify(v ?? null));
@@ -42,6 +42,7 @@ profile.get("/", async (c) => {
       autonomy: data.autonomy,
       blockedSites: (data.blocked_sites as string[] | null) ?? [],
       maxNudgesPerDay: data.max_nudges_per_day ?? 4,
+      waterEveryMin: data.water_every_min ?? 0,
     },
   });
 });
@@ -85,6 +86,7 @@ profile.put("/", async (c) => {
       autonomy: p.autonomy,
       blocked_sites: p.blockedSites,
       ...(p.maxNudgesPerDay !== undefined ? { max_nudges_per_day: p.maxNudgesPerDay } : {}),
+      ...(p.waterEveryMin !== undefined ? { water_every_min: p.waterEveryMin } : {}),
   };
   const { error } = await c.get("db").from("profiles").upsert({ user_id: c.get("userId"), ...row }, { onConflict: "user_id" });
 

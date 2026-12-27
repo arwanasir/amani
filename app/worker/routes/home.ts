@@ -4,6 +4,7 @@ import { loadBlocks, loadCurrentPlan } from "../current-plan";
 import { dayBounds, sumMinutes } from "../focus-math";
 import { actionLabel, nextWatch, planChanges } from "../home";
 import type { ActionRow, HomeBlock } from "../home";
+import { countsAsCheckIn } from "../nudges";
 import type { AppEnv } from "../types";
 import { localDay } from "../time";
 
@@ -106,7 +107,7 @@ home.get("/", async (c) => {
       workEnd: t5(p.work_end),
       maxPerDay: p.max_nudges_per_day as number,
       goalMin: p.daily_focus_goal_min as number,
-      sentToday: [...keys].filter((k) => !k.startsWith("reminder:")).length,
+      sentToday: [...keys].filter(countsAsCheckIn).length,
       sentKeys: keys,
       hasApprovedPlan: Boolean(todays),
       blocks: (todays ?? [])

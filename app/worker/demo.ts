@@ -58,6 +58,7 @@ export async function resetDemoData(env: Bindings, db: SupabaseClient, userId: s
       daily_focus_goal_min: 120,
       autonomy: "ask_first",
       max_nudges_per_day: 4,
+      water_every_min: 0,
       blocked_sites: ["instagram.com", "tiktok.com", "snapchat.com"],
     },
     { onConflict: "user_id" },

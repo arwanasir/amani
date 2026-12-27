@@ -50,6 +50,13 @@
       "when": 1798017429392,
       "tag": "0006_safe_harpoon",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798358479378,
+      "tag": "0007_wakeful_leader",
+      "breakpoints": true
     }
   ]
 }

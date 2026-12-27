@@ -209,6 +209,22 @@ export default function Onboarding({
           </div>
         </section>
 
+        <section className="panel">
+          <h2>Water reminders</h2>
+          <div className="fields">
+            <label>
+              Remind me to drink water
+              <select value={p.waterEveryMin ?? 0} onChange={(e) => set('waterEveryMin', Number(e.target.value))}>
+                <option value={0}>Off</option>
+                <option value={60}>Every 60 minutes</option>
+                <option value={90}>Every 90 minutes</option>
+                <option value={120}>Every 2 hours</option>
+              </select>
+            </label>
+          </div>
+          <p className="muted">Shown in the app during your working hours. They don't count against your reminders per day.</p>
+        </section>
+
         {error && <p role="alert" className="error">{error}</p>}
         <div className="save-row">
           <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>

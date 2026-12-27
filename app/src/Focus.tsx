@@ -3,6 +3,7 @@ import { ApiError, endFocus, getCurrentPlan, getFocusToday, getPraise, startFocu
 import { endFocusOnExtension, onExtensionMessage, pingExtension, sendFocusState } from './lib/extension'
 import type { FocusSession, FocusToday, PraiseResponse } from './lib/api'
 import { beep, primeSound } from './lib/alert'
+import Mark from './Mark'
 
 const PRESETS = [15, 25, 45, 60]
 
@@ -20,8 +21,11 @@ function FocusRoom({
   busy,
   onEnd,
   blockingText,
+  blockedNow,
 }: {
   blockingText: string
+  /** Sites the extension has confirmed it is blocking right now; empty otherwise. */
+  blockedNow: string[]
   session: FocusSession
   /** Server time minus this device's time, so a wrong local clock does not skew the timer. */
   offset: number
@@ -61,24 +65,27 @@ function FocusRoom({
 
   return (
     <div className="focus-room" role="dialog" aria-label="Focus Room">
-      <p className="focus-label">{over ? 'Time is up. Well done.' : 'Focus Room'}</p>
+      <Mark state={over ? 'watching' : 'focusing'} size={128} />
+      <p className="focus-label">{over ? 'Time is up. Well done.' : 'Focusing on'}</p>
       <h2 className="focus-goal">{session.goal || taskTitle || 'Focus session'}</h2>
       <div className={`focus-clock ${over ? 'over' : ''}`} aria-live="off">
         {clock(left)}
       </div>
-      {taskTitle && (
-        <label className="focus-check">
-          <input type="checkbox" checked={taskDone} onChange={(e) => setTaskDone(e.target.checked)} />
-          Task done: {taskTitle}
-        </label>
-      )}
-      <button disabled={busy} onClick={() => onEnd(taskDone)}>
-        {busy ? 'Saving...' : over ? 'Finish' : 'Stop early'}
-      </button>
+      <div className="focus-actions">
+        {taskTitle && (
+          <label className="focus-check">
+            <input type="checkbox" checked={taskDone} onChange={(e) => setTaskDone(e.target.checked)} />
+            Task done
+          </label>
+        )}
+        <button className="focus-end" disabled={busy} onClick={() => onEnd(taskDone)}>
+          {busy ? 'Saving...' : over ? 'Finish' : 'Stop early'}
+        </button>
+      </div>
       {canAsk && (
         <button
           type="button"
-          className="secondary"
+          className="link"
           onClick={() => {
             primeSound()
             void Notification.requestPermission().then(() => setCanAsk(false))
@@ -87,7 +94,18 @@ function FocusRoom({
           Notify me when time is up
         </button>
       )}
-      <p className="muted focus-note">{blockingText}</p>
+      {blockedNow.length > 0 ? (
+        <div className="focus-blocked">
+          <p>Blocked until you finish</p>
+          <ul>
+            {blockedNow.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ul>
+        </div>
+      ) : (
+        <p className="focus-note">{blockingText}</p>
+      )}
     </div>
   )
 }
@@ -235,7 +253,7 @@ export default function Focus({ sites }: { sites: string[] }) {
                 : 'Blocking is paused right now.'
 
   return (
-    <div className="today">
+    <div className="today focus-page">
       {active && (
         <FocusRoom
           session={active}
@@ -244,86 +262,81 @@ export default function Focus({ sites }: { sites: string[] }) {
           busy={busy}
           onEnd={end}
           blockingText={blockingText}
+          blockedNow={blockingNow ? sites : []}
         />
       )}
 
-      <section className="plan">
-        <h2>Focus today</h2>
-        <p className="stat">
-          <strong>{data.focusedMin}</strong>
-          <span>
-            of {data.goalMin} minutes ({pct}%)
-          </span>
-        </p>
-        <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div style={{ width: `${pct}%` }} />
-        </div>
-      </section>
-
-      <section className="plan">
-        <h2>Start a focus session</h2>
-        <p className={`pill ${blockingNow ? 'on' : ''}`}>{blockingText}</p>
-        <label>
-          What will you focus on? (optional)
-          <input value={goal} maxLength={200} onChange={(e) => setGoal(e.target.value)} placeholder="Write the intro" />
-        </label>
-        {tasks.length > 0 && (
-          <label>
-            Task from today's plan (optional)
-            <select value={taskId} onChange={(e) => setTaskId(e.target.value)}>
-              <option value="">None</option>
-              {tasks.map((t) => (
-                <option key={t.id} value={t.id}>{t.title}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label>
-          Length (minutes)
-          <div className="presets">
-            {PRESETS.map((m) => (
-              <button
-                type="button"
-                key={m}
-                className={minutes === m ? '' : 'secondary'}
-                onClick={() => setMinutes(m)}
-              >
-                {m}
-              </button>
-            ))}
-            <input
-              type="number"
-              min={5}
-              max={240}
-              value={minutes}
-              onChange={(e) => setMinutes(Number(e.target.value))}
-            />
+      <header className="hero">
+        <Mark state="watching" size={128} />
+        <div className="hero-body">
+          <h1>What are we focusing on?</h1>
+          <div className="speech">
+            <span className="reply-text">
+              {praise ? praise.message : `You've focused ${data.focusedMin} of ${data.goalMin} minutes today.`}
+            </span>
+            {praise && (
+              <span className="you-said">
+                {praise.source === 'model' ? 'Written by the model' : praise.source === 'template' ? 'Written from a template' : 'No model used'}.
+                {praise.source !== 'none' && (
+                  <> Based on: {praise.facts.focusedMin} min focused of a {praise.facts.goalMin} min goal, {praise.facts.sessions} session(s), {praise.facts.tasksDone} of {praise.facts.tasksTotal} tasks done, {praise.facts.blockedAttempts} blocked.</>
+                )}
+              </span>
+            )}
+            <div className="progress" role="progressbar" aria-label="Focus goal" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+              <div style={{ width: `${pct}%` }} />
+            </div>
+            <button type="button" className="link" onClick={askPraise} disabled={praiseBusy}>
+              {praiseBusy ? 'Thinking...' : praise ? 'Ask again' : 'How did I do today?'}
+            </button>
+            {praiseError && <p className="error">{praiseError}</p>}
           </div>
+        </div>
+      </header>
+
+      <form
+        className="focus-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void start()
+        }}
+      >
+        <p className="sentence">
+          Let's work on
+          <select aria-label="Task from today's plan" value={taskId} onChange={(e) => setTaskId(e.target.value)}>
+            <option value="">nothing in particular</option>
+            {tasks.map((t) => (
+              <option key={t.id} value={t.id}>{t.title}</option>
+            ))}
+          </select>
+          for
+        </p>
+        <div className="rounds" role="group" aria-label="Length">
+          {PRESETS.map((m) => (
+            <button
+              type="button"
+              key={m}
+              className={minutes === m ? 'round active' : 'round'}
+              aria-pressed={minutes === m}
+              onClick={() => setMinutes(m)}
+            >
+              <strong>{m}</strong>min
+            </button>
+          ))}
+          <label className="other-min">
+            or minutes
+            <input type="number" min={5} max={240} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} />
+          </label>
+        </div>
+        <label className="call-it">
+          and call it
+          <input value={goal} maxLength={200} onChange={(e) => setGoal(e.target.value)} placeholder="Deep reading (optional)" />
         </label>
+        <p className={`blocking-note ${blockingNow ? 'on' : ''}`}>{blockingText}</p>
         {error && <p role="alert" className="error">{error}</p>}
-        <button disabled={busy || minutes < 5 || minutes > 240 || !Number.isInteger(minutes)} onClick={start}>
+        <button type="submit" disabled={busy || minutes < 5 || minutes > 240 || !Number.isInteger(minutes)}>
           {busy ? 'Starting...' : 'Start focus'}
         </button>
-      </section>
-
-      <section className="plan">
-        <h2>Today's praise</h2>
-        <button onClick={askPraise} disabled={praiseBusy}>
-          {praiseBusy ? 'Thinking...' : praise ? 'Ask again' : 'Show my praise'}
-        </button>
-        {praiseError && <p className="error">{praiseError}</p>}
-        {praise && (
-          <>
-            <p>{praise.message}</p>
-            <p className="muted">
-              {praise.source === 'model' ? 'Written by the model' : praise.source === 'template' ? 'Written from a template' : 'No model used'}.
-              {praise.source !== 'none' && (
-                <> Based on: {praise.facts.focusedMin} min focused of a {praise.facts.goalMin} min goal, {praise.facts.sessions} session(s), {praise.facts.tasksDone} of {praise.facts.tasksTotal} tasks done, {praise.facts.blockedAttempts} blocked.</>
-              )}
-            </p>
-          </>
-        )}
-      </section>
+      </form>
 
       {data.sessions.length > 0 && (
         <section className="plan">

@@ -26,7 +26,7 @@ export default function Memory() {
   return (
     <div className="today">
       <div className="page-intro">
-        <h2>What Amani remembers</h2>
+        <h2>What I remember about you</h2>
         <p className="muted">
           Things you mentioned in chat that are worth keeping. They are sent to the AI model with your messages.
         </p>
@@ -45,8 +45,8 @@ export default function Memory() {
                   <br />
                   <span className="muted">{f.value}</span>
                 </span>
-                <button className="quiet" onClick={() => remove(f.key)} aria-label={`Delete ${f.key}`}>
-                  Delete
+                <button className="quiet" onClick={() => remove(f.key)} aria-label={`Forget ${f.key}`}>
+                  Forget
                 </button>
               </li>
             ))}

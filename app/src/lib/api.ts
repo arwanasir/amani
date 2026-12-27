@@ -189,6 +189,8 @@ export type RunsResponse = {
     id: string
     kind: string
     status: string
+    /** Plain words for what happened, when the server has them. */
+    label: string | null
     model: string | null
     inputTokens: number
     outputTokens: number

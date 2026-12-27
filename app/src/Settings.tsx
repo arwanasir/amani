@@ -1,3 +1,4 @@
+import Account from './Account'
 import Commitments from './Commitments'
 import Memory from './Memory'
 import Onboarding from './Onboarding'
@@ -17,9 +18,10 @@ export default function Settings({
 }) {
   return (
     <div className="settings">
-      <Onboarding demo={demo} initial={profile} onSaved={onSaved} onCancel={onDone} />
+      <Onboarding initial={profile} onSaved={onSaved} onCancel={onDone} />
       <Commitments />
       <Memory />
+      <Account demo={demo} />
     </div>
   )
 }

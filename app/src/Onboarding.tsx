@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, deleteAccount, saveProfile } from './lib/api'
-import { supabase } from './lib/supabase'
+import { ApiError, saveProfile } from './lib/api'
 import type { Profile } from './lib/api'
 
 const ROLES = [
@@ -16,12 +15,10 @@ const ROLES = [
 const DEFAULT_SITES = ['instagram.com', 'tiktok.com', 'snapchat.com']
 
 export default function Onboarding({
-  demo,
   initial,
   onSaved,
   onCancel,
 }: {
-  demo?: boolean
   initial: Profile | null
   onSaved: (p: Profile) => void
   onCancel?: () => void
@@ -39,28 +36,21 @@ export default function Onboarding({
       blockedSites: DEFAULT_SITES,
     },
   )
-  const [sitesText, setSitesText] = useState((initial?.blockedSites ?? DEFAULT_SITES).join(', '))
+  const [sites, setSites] = useState<string[]>(initial?.blockedSites ?? DEFAULT_SITES)
+  const [newSite, setNewSite] = useState('')
+  const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [confirmText, setConfirmText] = useState('')
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
-
   const zones = Intl.supportedValuesOf('timeZone')
   if (!zones.includes(p.timezone)) zones.unshift(p.timezone)
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) =>
     setP((prev) => ({ ...prev, [k]: v }))
 
-  async function removeEverything() {
-    setDeleting(true)
-    setDeleteError(null)
-    try {
-      await deleteAccount()
-      await supabase?.auth.signOut()
-    } catch {
-      setDeleteError('Could not delete your data. Nothing was removed. Please try again.')
-      setDeleting(false)
-    }
+  const split = (t: string) => t.split(/[\s,;]+/).filter(Boolean)
+  const addSite = () => {
+    setSites((prev) => [...new Set([...prev, ...split(newSite.toLowerCase())])])
+    setNewSite('')
+    setSaved(false)
   }
 
   async function submit(e: FormEvent) {
@@ -68,9 +58,13 @@ export default function Onboarding({
     setBusy(true)
     setError(null)
     try {
-      const blockedSites = sitesText.split(/[\s,;]+/).filter(Boolean)
+      // A website still typed in the box counts too, so it is not lost.
+      const blockedSites = [...new Set([...sites, ...split(newSite.toLowerCase())])]
       await saveProfile({ ...p, blockedSites })
       onSaved({ ...p, blockedSites })
+      setSites(blockedSites)
+      setNewSite('')
+      setSaved(true)
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 400
@@ -82,148 +76,148 @@ export default function Onboarding({
     }
   }
 
+  const nudges = p.maxNudgesPerDay ?? 4
+
   return (
-    <main className="narrow">
+    <>
       <div className="page-intro">
-        <h1>{initial ? 'Your profile' : 'Tell Amani about your day'}</h1>
-        <p className="muted">
-          This helps Amani plan around your hours and protect your focus. You can change it any time.
-        </p>
+        <h1>Settings</h1>
+        <p className="muted">How I work for you. Change anything, press Save, and I'll follow it from then on.</p>
       </div>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} onChange={() => setSaved(false)}>
         <section className="panel">
-          <h2>About you</h2>
-          <label>
-            Name
-            <input
-              value={p.displayName ?? ''}
-              maxLength={40}
-              onChange={(e) => set('displayName', e.target.value || null)}
-            />
-            <span className="hint">What Amani calls you in the chat.</span>
-          </label>
-          <label>
-            I am a
-            <select value={p.roleType} onChange={(e) => set('roleType', e.target.value)}>
-              {ROLES.map(([v, label]) => (
-                <option key={v} value={v}>{label}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Time zone
-            <select value={p.timezone} onChange={(e) => set('timezone', e.target.value)}>
-              {zones.map((z) => (
-                <option key={z} value={z}>{z}</option>
-              ))}
-            </select>
-            <span className="hint">Plans use this to decide what "today" is.</span>
-          </label>
-          <label>
-            Tone for messages
-            <select value={p.tone} onChange={(e) => set('tone', e.target.value)}>
-              <option value="friendly">Friendly</option>
-              <option value="direct">Direct</option>
-              <option value="gentle">Gentle</option>
-            </select>
-          </label>
+          <h2>Profile</h2>
+          <div className="fields">
+            <label>
+              Name
+              <input value={p.displayName ?? ''} maxLength={40} onChange={(e) => set('displayName', e.target.value || null)} />
+            </label>
+            <label>
+              Role
+              <select value={p.roleType} onChange={(e) => set('roleType', e.target.value)}>
+                {ROLES.map(([v, label]) => (
+                  <option key={v} value={v}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Amani's tone
+              <select value={p.tone} onChange={(e) => set('tone', e.target.value)}>
+                <option value="friendly">Friendly</option>
+                <option value="direct">Direct</option>
+                <option value="gentle">Gentle</option>
+              </select>
+            </label>
+            <label>
+              Time zone
+              <select value={p.timezone} onChange={(e) => set('timezone', e.target.value)}>
+                {zones.map((z) => (
+                  <option key={z} value={z}>{z}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </section>
 
         <section className="panel">
-          <h2>Your day</h2>
-          <div className="grid-2">
+          <h2>Work hours</h2>
+          <div className="fields">
             <label>
-              Work starts
+              Day starts
               <input type="time" required value={p.workStart} onChange={(e) => set('workStart', e.target.value)} />
             </label>
             <label>
-              Work ends
+              Day ends
               <input type="time" required value={p.workEnd} onChange={(e) => set('workEnd', e.target.value)} />
             </label>
+            <label>
+              Best focus time
+              <select value={p.peakFocus ?? 'morning'} onChange={(e) => set('peakFocus', e.target.value)}>
+                <option value="morning">Morning</option>
+                <option value="afternoon">Afternoon</option>
+                <option value="evening">Evening</option>
+              </select>
+            </label>
+            <label>
+              Daily focus goal (minutes)
+              <input type="number" min={15} max={720} step={15} required value={p.dailyFocusGoalMin} onChange={(e) => set('dailyFocusGoalMin', Number(e.target.value))} />
+            </label>
           </div>
-          <label>
-            Best time to focus
-            <select value={p.peakFocus} onChange={(e) => set('peakFocus', e.target.value)}>
-              <option value="morning">Morning</option>
-              <option value="afternoon">Afternoon</option>
-              <option value="evening">Evening</option>
-            </select>
-          </label>
-          <label>
-            Plan changes
-            <select value={p.autonomy} onChange={(e) => set('autonomy', e.target.value)}>
-              <option value="ask_first">Ask me first (recommended)</option>
-              <option value="auto">Apply automatically (only when everything fits)</option>
-            </select>
-            <span className="hint">Anything that does not fit, or has a deadline within 24 hours, always asks you.</span>
-          </label>
         </section>
 
         <section className="panel">
-          <h2>Focus and blocking</h2>
-          <label>
-            Daily focus goal (minutes)
+          <h2>Sites to block</h2>
+          <p className="muted">Blocked only while a focus session is running, and only with the Amani browser extension installed.</p>
+          {sites.length > 0 && (
+            <ul className="site-pills">
+              {sites.map((site) => (
+                <li key={site}>
+                  {site}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${site}`}
+                    onClick={() => {
+                      setSites((prev) => prev.filter((x) => x !== site))
+                      setSaved(false)
+                    }}
+                  >
+                    ✕
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="add-site">
             <input
-              type="number"
-              min={15}
-              max={720}
-              step={15}
-              required
-              value={p.dailyFocusGoalMin}
-              onChange={(e) => set('dailyFocusGoalMin', Number(e.target.value))}
+              value={newSite}
+              onChange={(e) => setNewSite(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return
+                e.preventDefault()
+                addSite()
+              }}
+              placeholder="news.example.com"
+              aria-label="Website to block"
             />
-          </label>
-          <label>
-            Most nudges per day
-            <input
-              type="number"
-              min={0}
-              max={12}
-              value={p.maxNudgesPerDay ?? 4}
-              onChange={(e) => set('maxNudgesPerDay', Number(e.target.value))}
-            />
-            <span className="hint">
-              Amani only nudges you during your working hours. 0 turns nudges off. Reminders you ask for always arrive.
-            </span>
-          </label>
-          <label>
-            Websites to block while you focus
-            <textarea
-              rows={2}
-              value={sitesText}
-              onChange={(e) => setSitesText(e.target.value)}
-              placeholder="instagram.com, tiktok.com"
-            />
-            <span className="hint">
-              Needs the Amani browser extension. Separate sites with commas. Leave empty to block nothing.
-            </span>
-          </label>
+            <button type="button" className="secondary" onClick={addSite} disabled={!newSite.trim()}>Add</button>
+          </div>
+        </section>
+
+        <fieldset className="panel">
+          <legend>When I want to change your plan</legend>
+          {[
+            ['ask_first', 'Ask me first', 'I show you what would move and wait for your OK.'],
+            ['auto', 'Do it automatically', 'I apply it when everything fits. Anything that does not fit, or is due within 24 hours, still asks you.'],
+          ].map(([value, title, text]) => (
+            <label key={value} className="choice">
+              <input type="radio" name="autonomy" checked={p.autonomy === value} onChange={() => set('autonomy', value)} />
+              <span>
+                <strong>{title}</strong>
+                {text}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <section className="panel">
+          <h2>Reminders per day</h2>
+          <div className="stepper">
+            <button type="button" className="secondary" aria-label="Fewer" disabled={nudges <= 0} onClick={() => { set('maxNudgesPerDay', nudges - 1); setSaved(false) }}>−</button>
+            <output>{nudges}</output>
+            <button type="button" className="secondary" aria-label="More" disabled={nudges >= 12} onClick={() => { set('maxNudgesPerDay', nudges + 1); setSaved(false) }}>+</button>
+            <p className="muted">check-ins at most, in your working hours. 0 turns them off. Reminders you ask for always arrive.</p>
+          </div>
         </section>
 
         {error && <p role="alert" className="error">{error}</p>}
-        <div className="row">
+        <div className="save-row">
           <button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
-          {initial && onCancel && (
-            <button type="button" className="secondary" onClick={onCancel}>
-              Back without saving
-            </button>
+          {saved && <span role="status" className="muted">Saved.</span>}
+          {onCancel && (
+            <button type="button" className="link" onClick={onCancel}>Back to today</button>
           )}
         </div>
       </form>
-      {initial && !demo && (
-        <section className="panel">
-          <h2>Delete my account and data</h2>
-          <p className="muted">
-            This permanently removes your account, tasks, plans, check-ins, focus sessions, remembered facts and activity log. It cannot be
-            undone. Type DELETE to confirm.
-          </p>
-          <input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} aria-label="Type DELETE to confirm" />
-          {deleteError && <p role="alert" className="error">{deleteError}</p>}
-          <button className="danger" disabled={confirmText !== 'DELETE' || deleting} onClick={removeEverything}>
-            {deleting ? 'Deleting...' : 'Delete everything'}
-          </button>
-        </section>
-      )}
-    </main>
+    </>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { supabase } from './lib/supabase'
+import Mark from './Mark'
 
 export default function AuthPage() {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin')
@@ -35,7 +36,7 @@ export default function AuthPage() {
     <main className="narrow auth">
       <div className="auth-card">
       <div className="brand">
-        <span className="brand-mark" aria-hidden="true">A</span>
+        <Mark state="watching" size={64} />
         Amani
       </div>
       <div>

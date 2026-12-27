@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import Avatar from './Avatar'
 import type { AvatarMood } from './Avatar'
+import Mark from './Mark'
 import { primeSound } from './lib/alert'
 import { getChat, getCurrentPlan, markNudgesRead, sendChat, sendChatAction } from './lib/api'
 import type { ChatMessage, CurrentPlan, PlanCardData } from './lib/api'
@@ -11,10 +12,13 @@ export default function Chat({
   onProfileChanged,
   onNudgesRead,
   onNavigate,
+  onBack,
 }: {
   onProfileChanged: () => void
   onNudgesRead?: () => void
   onNavigate?: (view: 'focus') => void
+  /** Set once a profile exists: shows the header with a way back. Without it this is the setup screen. */
+  onBack?: () => void
 }) {
   const [messages, setMessages] = useState<ChatMessage[] | null>(null)
   const [text, setText] = useState('')
@@ -123,15 +127,27 @@ export default function Chat({
 
   return (
     <section className="chat" aria-label="Conversation with Amani">
-      <div className="chat-hero">
-        <Avatar mood={mood} />
-      </div>
+      {onBack ? (
+        <header className="chat-head">
+          <button type="button" className="quiet" onClick={onBack} aria-label="Back to today">←</button>
+          <Mark state={busy ? 'planning' : 'watching'} size={48} />
+          <div>
+            <h1>Amani</h1>
+            <p>{busy ? 'Working on it' : 'Here'}</p>
+          </div>
+        </header>
+      ) : (
+        <div className="chat-hero">
+          <Avatar mood={mood} />
+        </div>
+      )}
       <div className="chat-log" aria-live="polite">
         {!messages && !error && <p className="muted center">Amani is waking up...</p>}
         {messages?.map((m) => (
           <div key={m.id} className={m.role === 'agent' ? (m.nudge ? 'bubble agent nudge' : 'bubble agent') : 'bubble user'}>
             {m.nudge && <span className="nudge-tag">Amani nudge</span>}
             {m.text}
+            <time className="bubble-time" dateTime={m.createdAt}>{when(m.createdAt)}</time>
             {m.card?.type === 'open' && (
               <div className="plan-actions">
                 <button type="button" onClick={() => onNavigate?.(m.card && m.card.type === 'open' ? m.card.view : 'focus')}>
@@ -182,6 +198,13 @@ export default function Chat({
       </form>
     </section>
   )
+}
+
+/** Time for today's messages, with the date for older ones. */
+const when = (iso: string) => {
+  const d = new Date(iso)
+  const today = d.toDateString() === new Date().toDateString()
+  return d.toLocaleString('en-GB', { ...(today ? {} : { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit' })
 }
 
 const fmtTime = (iso: string, tz: string) =>

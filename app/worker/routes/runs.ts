@@ -1,5 +1,7 @@
 import { Hono } from "hono";
 import { requireUser } from "../auth";
+import { actionLabel } from "../home";
+import type { ActionRow } from "../home";
 import type { AppEnv } from "../types";
 
 export const runs = new Hono<AppEnv>();
@@ -39,7 +41,7 @@ export function summarize(rows: Pick<Row, "kind" | "input_tokens" | "output_toke
   return { kinds, total };
 }
 
-type Detail = { id: string; tool_calls: unknown; output: unknown };
+type Detail = { id: string; tool_calls: unknown; input: unknown; output: unknown };
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -73,7 +75,7 @@ runs.get("/", async (c) => {
   // The text is read for the 50 rows shown only, to keep the Worker's CPU time small.
   const shown = rows.slice(0, 50);
   const details = shown.length
-    ? await c.get("db").from("agent_runs").select("id, tool_calls, output").in("id", shown.map((r) => r.id))
+    ? await c.get("db").from("agent_runs").select("id, tool_calls, input, output").in("id", shown.map((r) => r.id))
     : { data: [], error: null };
   if (details.error) return c.json({ error: "db_error" }, 500);
   const byId = new Map((details.data as Detail[]).map((d) => [d.id, d]));
@@ -83,6 +85,7 @@ runs.get("/", async (c) => {
       id: r.id,
       kind: r.kind,
       status: r.status,
+      label: actionLabel({ ...r, input: byId.get(r.id)?.input, output: byId.get(r.id)?.output } as ActionRow),
       model: r.model,
       inputTokens: r.input_tokens ?? 0,
       outputTokens: r.output_tokens ?? 0,

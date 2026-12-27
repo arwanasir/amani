@@ -143,16 +143,12 @@ function SignedIn({ session }: { session: Session }) {
         )}
         <main className={!profile || view === 'conversation' ? 'page page-chat' : view === 'today' ? 'page page-today' : 'page page-narrow'}>
           {!profile || view === 'conversation' ? (
-            <>
-              {profile && (
-                <button type="button" className="link back" onClick={() => setView('today')}>← Back to today</button>
-              )}
-              <Chat
-                onProfileChanged={() => void refreshProfile()}
-                onNudgesRead={() => setUnread(0)}
-                onNavigate={(v) => setView(v)}
-              />
-            </>
+            <Chat
+              onProfileChanged={() => void refreshProfile()}
+              onNudgesRead={() => setUnread(0)}
+              onNavigate={(v) => setView(v)}
+              onBack={profile ? () => setView('today') : undefined}
+            />
           ) : view === 'today' ? (
             <Home
               onProfileChanged={() => void refreshProfile()}

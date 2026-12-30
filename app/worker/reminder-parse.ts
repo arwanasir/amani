@@ -103,6 +103,54 @@ export function parseReminder(text: string, nowMs: number, tz: string): ParsedRe
   return { kind: "ok", what: what || "that", remindAtMs: at };
 }
 
+/** How many separate times a text names ("in 10 minutes", "at 5pm"). */
+function countTimes(s: string): number {
+  const rel = s.match(new RegExp(REL.source, "ig")) ?? [];
+  const left = rel.reduce((t, x) => t.replace(x, " "), s);
+  const abs = [...left.matchAll(new RegExp(ABS.source, "ig"))].filter((x) => /^at\s/i.test(x[0]) || x[2] || x[3]);
+  return rel.length + abs.length;
+}
+
+/**
+ * "stretch in 10 minutes and call Abel in 2 hours": one reminder for each time.
+ * Returns null for zero or one time, so parseReminder handles those. "unclear" means there are several
+ * times but we cannot be sure which words belong to which, so nothing should be set.
+ */
+export function parseReminders(text: string, nowMs: number, tz: string): { what: string; remindAtMs: number }[] | "unclear" | null {
+  const m = /\bremind\s+me\b/i.exec(text);
+  if (!m) return null;
+  const rest = text.slice(m.index + m[0].length).trim();
+  if (countTimes(rest) < 2) return null;
+
+  // Cut at "and" / "then" / commas, then give a piece without a time back to its neighbour.
+  const pieces = rest.split(/(\s*(?:,\s*(?:and\s+|then\s+)?|\band\s+then\b|\band\s+also\b|\band\b|\bthen\b)\s*(?:remind\s+me\s+)?)/i);
+  const parts: string[] = [];
+  let waiting = "";
+  let timeFirst = false; // "in 5 minutes to stretch and drink water": later words belong to the earlier time
+  for (let i = 0; i < pieces.length; i += 2) {
+    const piece = waiting + pieces[i]!;
+    if (countTimes(piece) > 0) {
+      parts.push(piece);
+      waiting = "";
+      timeFirst = /^(?:tomorrow\s+|today\s+)?(?:in|at)\s+\d/i.test(piece.trim());
+    } else if (timeFirst) parts[parts.length - 1] += (pieces[i - 1] ?? "") + pieces[i]!;
+    else waiting = piece + (pieces[i + 1] ?? "");
+  }
+  if (waiting || parts.length < 2) return "unclear";
+
+  const tomorrow = /\btomorrow\b/i.test(parts[0]!);
+  const out: { what: string; remindAtMs: number }[] = [];
+  for (const part of parts) {
+    if (countTimes(part) !== 1) return "unclear";
+    // "tomorrow ... at 8am and ... at 9am": the day carries on to the later times.
+    const carry = tomorrow && !REL.test(part) && !/\b(tomorrow|today|tonight)\b/i.test(part);
+    const r = parseReminder(`remind me ${part}${carry ? " tomorrow" : ""}`, nowMs, tz);
+    if (r?.kind !== "ok") return "unclear";
+    out.push({ what: r.what, remindAtMs: r.remindAtMs });
+  }
+  return out;
+}
+
 /** "17:00 today" / "17:00 tomorrow" / "17:00 on 2026-12-24", in the user's timezone. */
 export function describeWhen(atMs: number, nowMs: number, tz: string): string {
   const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(atMs));

@@ -24,7 +24,9 @@ The demo account holds **sample data only** (the banner says so on every screen)
 6. **Reminder.** Type `remind me to call mom tomorrow at 9`, then answer `am`.
 7. **Talk to it.** Tell it how your day is going, in your own words. **Open the full conversation** shows the whole chat.
 8. **Take the plan with you.** With an approved plan, **Add to my calendar** downloads a file for Google Calendar or Outlook. It is a one-way copy, not a sync.
-9. **Check the agent's work.** Open **Activity** to see the log of what the agent did, with the model used, tokens and time.
+9. **Memory across days.** Open **Past days**: a read-only journal of the sample history, one short summary per day, written by code from the logged plans and focus sessions. Each day can be deleted. The chat itself shows only today; on a new day Amani speaks first and names what is still open.
+10. **See and delete what it remembers.** **Settings > What Amani remembers** lists saved facts and daily summaries, each with a delete button, plus **Forget everything** (Reset demo data brings the samples back).
+11. **Check the agent's work.** Open **Activity** to see the log of what the agent did, with the model used, tokens and time.
 
 ## Limits you may meet (all run on free tiers)
 
@@ -44,9 +46,9 @@ When a chat limit is reached, or every model provider is unavailable, Amani stil
 
 ## Privacy
 
-Chat messages and the minimum context needed (name, role, tasks, today's schedule, weekly commitments and the facts Amani remembers) are sent to an AI provider (Google Gemini or Groq). On free tiers the provider **may keep prompts, use them to improve its products, and have people review them**. Use made-up details.
+Chat messages and the minimum context needed (name, role, tasks, today's schedule, weekly commitments, the facts Amani remembers and short summaries of the last few days) are sent to an AI provider (Google Gemini or Groq). On free tiers the provider **may keep prompts, use them to improve its products, and have people review them**. Use made-up details.
 
-Facts you mention can be saved and are listed, with a delete button each, in **Settings > What I remember about you**. Chat messages, tool inputs and Amani's replies are also kept in your activity log.
+Facts you mention can be saved. They and the daily summaries are listed, with a delete button each, in **Settings > What Amani remembers**. Deleting a day or pressing **Forget everything** erases chat messages and summaries; plans, tasks, focus sessions and reminders stay. Chat messages, tool inputs and Amani's replies are also kept in your activity log, which lasts until the account is deleted.
 
 ## Blocking websites (optional)
 

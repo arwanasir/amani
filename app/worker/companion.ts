@@ -14,8 +14,8 @@ import { ModelError } from "./llm";
 import type { ChatMessage, ModelRequest, ModelResponse, ToolCall, ToolSpec } from "./llm";
 import { chainCaller } from "./llm-chain";
 import { listCostUsd } from "./pricing";
-import { MAX_REMINDER_CHARS, describeWhen } from "./reminder-parse";
-import { factKey, factValue, forgetFact, isSensitive, listFacts, CATEGORIES, MAX_KEY, MAX_VALUE, rememberFact } from "./facts";
+import { namesATime, MAX_REMINDER_CHARS, describeWhen } from "./reminder-parse";
+import { factKey, factValue, forgetFact, matchFactKeys, isSensitive, listFacts, CATEGORIES, MAX_KEY, MAX_VALUE, rememberFact } from "./facts";
 import { MAX_MESSAGES, TOTAL_TOKENS, estTokens, factLines, fitHistory, summaryLines } from "./context";
 import { recentSummaries } from "./summary";
 import { logRun, logRuns, ruleRun, settingsRun } from "./runs";
@@ -403,7 +403,8 @@ async function modelTurn(d: CompanionDeps, userText: string, history: HistoryIte
       else if (used >= MAX_TOOLS_PER_TURN) content = JSON.stringify({ done: false, message: "Too many actions in one turn. Nothing happened." });
       else {
         used += 1;
-        const o = await runTool(d, tc);
+        const timed = namesATime(userText, history.findLast((h) => h.role === "agent")?.text);
+        const o = await runTool(d, tc, timed);
         ran = o.ran;
         if (o.ran) {
           done.add(key);
@@ -460,13 +461,18 @@ function assemble(final: string, outcomes: Outcome[]): AgentMessage[] {
   return [{ ...first!, text: `${final}\n\n→ ${first!.text}` }, ...rest];
 }
 
-async function runTool(d: CompanionDeps, tc: ToolCall): Promise<Outcome> {
+const FORGOTTEN = "Forgotten: ";
+
+async function runTool(d: CompanionDeps, tc: ToolCall, timed: boolean): Promise<Outcome> {
   if (tc.function.name === "decline_out_of_scope") {
     const a = DeclineArgs.safeParse(parseArgs(tc));
     return a.success ? { replies: [msg(OUT_OF_SCOPE_MESSAGES[a.data.category])], ran: true, fixed: true } : { replies: [], ran: false };
   }
-  const replies = await toolReplies(d, tc);
-  return replies ? { replies, ran: true } : { replies: [], ran: false };
+  const replies = await toolReplies(d, tc, timed);
+  if (!replies) return { replies: [], ran: false };
+  // If nothing was deleted, the code's sentence stands alone: the model may still write "Done!".
+  const notForgotten = tc.function.name === "forget_fact" && !replies[0]?.text.startsWith(FORGOTTEN);
+  return { replies, ran: true, fixed: notForgotten };
 }
 
 function parseArgs(tc: ToolCall): unknown {
@@ -477,7 +483,7 @@ function parseArgs(tc: ToolCall): unknown {
   }
 }
 
-async function toolReplies(d: CompanionDeps, tc: ToolCall): Promise<AgentMessage[] | null> {
+async function toolReplies(d: CompanionDeps, tc: ToolCall, timed: boolean): Promise<AgentMessage[] | null> {
   const raw = parseArgs(tc);
   if (raw === null) return null;
   const act = (i: Intent) => runIntent(d, i, idle);
@@ -500,7 +506,9 @@ async function toolReplies(d: CompanionDeps, tc: ToolCall): Promise<AgentMessage
     }
     case "set_reminder": {
       const a = ReminderArgs.safeParse(raw);
-      return a.success ? setReminder(d, a.data) : null;
+      if (!a.success) return null;
+      // The model sometimes fills in a time the user never gave. Then nothing is set and we ask.
+      return timed ? setReminder(d, a.data) : [msg(ASK_WHEN)];
     }
     case "update_settings": {
       const a = SettingsArgs.safeParse(raw);
@@ -541,10 +549,14 @@ async function toolReplies(d: CompanionDeps, tc: ToolCall): Promise<AgentMessage
     case "forget_fact": {
       const a = ForgetArgs.safeParse(raw);
       if (!a.success) return null;
-      const removed = await forgetFact(d.db, d.userId, a.data.key);
+      const saved = await listFacts(d.db, d.userId);
+      if (!saved) return [msg("I couldn't delete that just now.")];
+      const keys = matchFactKeys(saved.map((f) => f.key), a.data.key);
+      if (keys.length > 1) return [msg(`I have more than one like that: ${keys.join(", ")}. Which should I forget?`)];
+      const removed = keys[0] ? await forgetFact(d.db, d.userId, keys[0]) : 0;
       if (removed === null) return [msg("I couldn't delete that just now.")];
-      if (removed) await logRun(d.env, settingsRun(d.userId, "memory", { forgot: factKey(a.data.key) }));
-      return [msg(removed ? `Forgotten: ${factKey(a.data.key)}.` : `I had nothing saved under "${factKey(a.data.key)}".`)];
+      if (removed) await logRun(d.env, settingsRun(d.userId, "memory", { forgot: keys[0] }));
+      return [msg(removed ? `${FORGOTTEN}${keys[0]}.` : `I had nothing saved under "${factKey(a.data.key)}", so nothing was deleted.`)];
     }
     case "show_plan":
       return act({ kind: "show_plan" });
@@ -575,13 +587,15 @@ async function planFromTasks(d: CompanionDeps, tasks: ParsedTask[]): Promise<Age
   return [msg(planSummary(saved.body, p.prep.autonomy), { mood: saved.body.autoApplied ? "happy" : "idle", card: makeCard(saved.body, p.prep.profile.timezone, "") })];
 }
 
+const ASK_WHEN = "When should I remind you? For example: in 20 minutes, or at 5pm.";
+
 async function setReminder(d: CompanionDeps, a: z.infer<typeof ReminderArgs>): Promise<AgentMessage[]> {
   let atMs: number;
   if (a.minutes_from_now !== undefined) atMs = d.now + a.minutes_from_now * MIN;
   else if (a.at_time) {
     atMs = localToUtc(localDay(d.now, d.tz), a.at_time, d.tz);
     if (a.day === "tomorrow" || atMs <= d.now) atMs = localToUtc(localDay(d.now + 24 * 3_600_000, d.tz), a.at_time, d.tz);
-  } else return [msg("When should I remind you? For example: in 20 minutes, or at 5pm.")];
+  } else return [msg(ASK_WHEN)];
   const { count, error: ce } = await d.db.from("reminders").select("id", { count: "exact", head: true }).eq("user_id", d.userId).eq("status", "pending");
   if (ce) return [msg("I couldn't save that reminder just now, so nothing was set. Please try again.")];
   if ((count ?? 0) >= MAX_PENDING_REMINDERS) return [msg(`You already have ${MAX_PENDING_REMINDERS} reminders waiting, so I did not add this one.`)];

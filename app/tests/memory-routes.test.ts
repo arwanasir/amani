@@ -104,7 +104,8 @@ describe.skipIf(!configured)("daily memory (live database)", () => {
     if (!ready) ctx.skip();
     await insert("reminders", { user_id: a.id, text: "Call Abel", remind_at: new Date(Date.now() - 60_000).toISOString(), created_at: at("20:00") });
     expect((await runNudges(env, Date.now(), [a.id])).reminders).toBe(1);
-    expect((await open(a.token)).at(-1)!.text).toContain("Call Abel");
+    // A check-in may follow it, depending on the time of day.
+    expect((await open(a.token)).map((m) => m.text).join(" | ")).toContain("Call Abel");
   });
 
   it("a deleted fact is gone from what the model is given", async (ctx) => {
@@ -171,12 +172,16 @@ describe.skipIf(!configured)("daily memory (live database)", () => {
     expect(await count("plans", a.id)).toBe(1);
   });
 
-  it("another user cannot read the summaries, and account deletion removes them", async (ctx) => {
+  it("another user cannot read the memory, and account deletion removes all of it", async (ctx) => {
     if (!ready) ctx.skip();
-    const other = await b.db.from("daily_summaries").select("day").eq("user_id", a.id);
-    expect(other.data).toEqual([]);
-    await admin.auth.admin.deleteUser(a.id);
-    const left = await admin.from("daily_summaries").select("day").eq("user_id", a.id);
-    expect(left.data).toEqual([]);
+    await insert("facts", { user_id: a.id, key: "best friend", value: "Abel", category: "person" });
+    for (const table of ["daily_summaries", "facts", "messages"]) {
+      expect((await b.db.from(table).select("user_id").eq("user_id", a.id)).data).toEqual([]);
+      expect(await count(table, a.id)).toBeGreaterThan(0);
+    }
+    expect((await admin.auth.admin.deleteUser(a.id)).error).toBeNull();
+    for (const table of ["profiles", "daily_summaries", "facts", "messages", "reminders", "tasks", "plans", "focus_sessions", "agent_runs"]) {
+      expect(await count(table, a.id), table).toBe(0);
+    }
   });
 });

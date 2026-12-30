@@ -18,6 +18,7 @@ The demo account holds **sample data only** (the banner says so on every screen)
 
 1. Sign in, then press **Reset demo data** at the top. This gives you a fresh sample plan for today (or for tomorrow, if it is already evening).
 2. **Approve the plan.** On **Today**, the **Needs your OK** card asks before anything applies. Check the times in the day below, then press **Approve**.
+   **Reality check.** The same card warns that this plan holds more than the sample user usually focuses in a day, and names a task that could wait. It compares the plan with the timed focus sessions of the last 14 days, by plain calculation, and stays quiet with fewer than 3 days of history. It only suggests; nothing is moved or dropped for you.
 3. **Estimate calibration.** The sample history shows tasks taking about a third longer than estimated, so the plan allows more time than the raw estimate.
 4. **Re-plan.** Type `I'm behind` in the box at the bottom and follow the buttons. Amani proposes a new plan and lists what would move. Press **Approve** or **Keep as is**.
 5. **Focus.** Type `focus for 5 minutes`. The Focus Room opens with a countdown; at zero it beeps and changes the tab title.

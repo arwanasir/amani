@@ -582,9 +582,14 @@ async function planFromTasks(d: CompanionDeps, tasks: ParsedTask[]): Promise<Age
     started: Date.now(),
     logBase: { userId: d.userId, kind: "schedule", input: { fromChat: true }, toolCalls: [], model: null, inputTokens: 0, outputTokens: 0, listCostUsd: 0 },
   };
-  const saved = await savePlan(deps, p.prep, ex, tasks.map((t) => t.title).join("; ").slice(0, 2000), tasks);
+  // Kept on the card so "Change" can plan again from the same tasks.
+  const original = tasks
+    .map((t) => `${t.title} (${[`${t.estimate_min} min`, t.deadline_date && `due ${t.deadline_date}`, t.start_time && `at ${t.start_time}`].filter(Boolean).join(", ")})`)
+    .join("; ")
+    .slice(0, 2000);
+  const saved = await savePlan(deps, p.prep, ex, original, tasks);
   if ("fail" in saved) return [msg("I couldn't save the plan, so nothing was changed. Please try again.")];
-  return [msg(planSummary(saved.body, p.prep.autonomy), { mood: saved.body.autoApplied ? "happy" : "idle", card: makeCard(saved.body, p.prep.profile.timezone, "") })];
+  return [msg(planSummary(saved.body, p.prep.autonomy), { mood: saved.body.autoApplied ? "happy" : "idle", card: makeCard(saved.body, p.prep.profile.timezone, original) })];
 }
 
 const ASK_WHEN = "When should I remind you? For example: in 20 minutes, or at 5pm.";

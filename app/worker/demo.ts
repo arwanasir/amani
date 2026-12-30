@@ -115,8 +115,8 @@ export async function resetDemoData(env: Bindings, db: SupabaseClient, userId: s
   if ("fail" in saved) return false;
 
   const memory = await db.from("facts").insert([
-    { user_id: userId, key: "study", value: "Electrical engineering student" },
-    { user_id: userId, key: "exam", value: "Circuits exam at the end of next month" },
+    { user_id: userId, key: "study", value: "Electrical engineering student", category: "person" },
+    { user_id: userId, key: "exam", value: "Circuits exam at the end of next month", category: "goal" },
   ]);
   if (memory.error) return false;
 

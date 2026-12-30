@@ -3,7 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runNudges } from "../worker/nudge-run";
-import { chat } from "../worker/routes/chat";
+import { forgetFact, rememberFact } from "../worker/facts";
+import type { ModelCaller } from "../worker/intake";
+import { chat, testHooks } from "../worker/routes/chat";
 import { addDays } from "../worker/summary";
 import { localDay, localToUtc } from "../worker/time";
 import type { AppEnv, Bindings } from "../worker/types";
@@ -101,6 +103,31 @@ describe.skipIf(!configured)("daily memory (live database)", () => {
     await insert("reminders", { user_id: a.id, text: "Call Abel", remind_at: new Date(Date.now() - 60_000).toISOString(), created_at: at("20:00") });
     expect((await runNudges(env, Date.now(), [a.id])).reminders).toBe(1);
     expect((await open(a.token)).at(-1)!.text).toContain("Call Abel");
+  });
+
+  it("a deleted fact is gone from what the model is given", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await insert("profiles", { user_id: u.id, display_name: "Sara", timezone: tz });
+    expect(await rememberFact(u.db, u.id, "best friend", "Abel", "person")).toBe("saved");
+    let sent = "";
+    testHooks.companion = (async (...args: unknown[]) => {
+      sent = JSON.stringify(args);
+      return { text: "Hello", toolCalls: [], inputTokens: 1, outputTokens: 1, latencyMs: 1, rateLimit: {} };
+    }) as ModelCaller;
+    const say = () =>
+      app.request("/api/chat", { method: "POST", headers: { authorization: `Bearer ${u.token}`, "content-type": "application/json" }, body: JSON.stringify({ text: "how are things", tz }) }, env);
+    await open(u.token);
+    expect((await say()).status).toBe(200);
+    expect(sent).toContain("(person) best friend: Abel");
+    expect(await forgetFact(u.db, u.id, "best friend")).toBe(1);
+    sent = "";
+    expect((await say()).status).toBe(200);
+    expect(sent).toContain("You remember no extra facts");
+    expect(sent).not.toContain("best friend: Abel");
+    const runs = await admin.from("agent_runs").select("input").eq("user_id", u.id).eq("kind", "chat").limit(1);
+    expect((runs.data![0]!.input as { contextTokens: { facts: number } }).contextTokens).toHaveProperty("messages");
+    testHooks.companion = undefined;
   });
 
   it("another user cannot read the summaries, and account deletion removes them", async (ctx) => {

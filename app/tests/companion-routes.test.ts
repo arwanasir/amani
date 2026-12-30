@@ -312,7 +312,7 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
 
     fakeModel(chatText("Yes, on the 12th."));
     await say(u.token, "do you know when my exam is");
-    expect(sent).toContain("- exam: Circuits on 12 January");
+    expect(sent).toContain("- (preference) exam: Circuits on 12 January");
 
     fakeModel(toolCall(null, "forget_fact", { key: "exam" }), chatText("Forgotten."));
     await say(u.token, "forget my exam");

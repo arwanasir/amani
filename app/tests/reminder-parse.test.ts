@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeWhen, parseReminder } from "../worker/reminder-parse";
+import { describeWhen, parseReminder, parseReminders } from "../worker/reminder-parse";
 import { localToUtc } from "../worker/time";
 
 const tz = "Africa/Addis_Ababa"; // UTC+3, no DST
@@ -46,5 +46,46 @@ describe("describeWhen", () => {
     expect(describeWhen(at("2026-12-21", "17:00"), now, tz)).toBe("17:00 today");
     expect(describeWhen(at("2026-12-22", "08:00"), now, tz)).toBe("08:00 tomorrow");
     expect(describeWhen(at("2026-12-24", "08:00"), now, tz)).toBe("08:00 on 2026-12-24");
+  });
+});
+
+describe("several reminders in one message", () => {
+  const tz = "Africa/Addis_Ababa";
+  const now = Date.parse("2026-12-27T15:00:00+03:00");
+  const at = (hhmm: string, day = "27") => Date.parse(`2026-12-${day}T${hhmm}:00+03:00`);
+
+  it("gives each time its own reminder", () => {
+    expect(parseReminders("remind me to stretch in 10 minutes and to call Abel in 2 hours", now, tz)).toEqual([
+      { what: "stretch", remindAtMs: at("15:10") },
+      { what: "call Abel", remindAtMs: at("17:00") },
+    ]);
+    expect(parseReminders("remind me in 5 minutes to stretch and drink water, then at 5pm to eat", now, tz)).toEqual([
+      { what: "stretch and drink water", remindAtMs: at("15:05") },
+      { what: "eat", remindAtMs: at("17:00") },
+    ]);
+  });
+
+  it("keeps 'and' inside one task", () => {
+    expect(parseReminders("remind me to call mom and dad at 5pm and stretch in 10 minutes", now, tz)).toEqual([
+      { what: "call mom and dad", remindAtMs: at("17:00") },
+      { what: "stretch", remindAtMs: at("15:10") },
+    ]);
+  });
+
+  it("carries 'tomorrow' on to the later times", () => {
+    expect(parseReminders("remind me tomorrow to pay rent at 8am and call Sara at 9am", now, tz)).toEqual([
+      { what: "pay rent", remindAtMs: at("08:00", "28") },
+      { what: "call Sara", remindAtMs: at("09:00", "28") },
+    ]);
+  });
+
+  it("leaves a single time to parseReminder", () => {
+    expect(parseReminders("remind me to call mom and dad at 5pm", now, tz)).toBeNull();
+    expect(parseReminders("stretch in 10 minutes and eat in 1 hour", now, tz)).toBeNull();
+  });
+
+  it("sets nothing when it cannot be sure", () => {
+    expect(parseReminders("remind me to stretch at 5 and call Abel at 6pm", now, tz)).toBe("unclear");
+    expect(parseReminders("remind me in 10 minutes or in 20 minutes to stretch", now, tz)).toBe("unclear");
   });
 });

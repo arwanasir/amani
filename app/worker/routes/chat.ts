@@ -11,7 +11,7 @@ import { planningTurn } from "../chat-flow";
 import { parseIntent } from "../chat-intents";
 import { decidePlanRow } from "../plan-decide";
 import { logRun, ruleRun, settingsRun } from "../runs";
-import { MAX_REMINDER_CHARS, describeWhen, parseReminder, resolveMeridiem } from "../reminder-parse";
+import { MAX_REMINDER_CHARS, describeWhen, parseReminder, parseReminders, resolveMeridiem } from "../reminder-parse";
 import { localDay, sentence } from "../time";
 import type { AgentMessage, ChatState, Ctx } from "../chat";
 import type { PlanCard } from "../chat-plan";
@@ -249,7 +249,7 @@ chat.post("/", async (c) => {
   // What rules (not the model) did and said in this turn. Settings changes log themselves.
   const onboarding = st.mode === "onboarding" || st.mode === "ask_name";
   const said = replies.map((m) => m.text).join("\n\n").slice(0, 2000);
-  if (remind?.set) await logRun(c.env, ruleRun(userId, "reminder", { event: "set" }, { ...remind.set, reply: said }));
+  if (remind?.set) for (const one of remind.set) await logRun(c.env, ruleRun(userId, "reminder", { event: "set" }, { ...one, reply: said }));
   else if ("saveName" in result && result.saveName && saveOk) await logRun(c.env, settingsRun(userId, "profile", { display_name: result.saveName }));
   else if ("saveProfile" in result && result.saveProfile && saveOk) await logRun(c.env, settingsRun(userId, "profile", { ...result.saveProfile }));
   else if (!onboarding && !(talked && "replies" in talked) && !(intent && SELF_LOGGED.has(intent.kind))) {
@@ -384,11 +384,16 @@ async function reminderTurn(
   text: string,
   tz: string,
   state: ChatState,
-): Promise<{ reply: AgentMessage; set?: { text: string; remindAt: string } } | null> {
+): Promise<{ reply: AgentMessage; set?: { text: string; remindAt: string }[] } | null> {
   if (CRISIS.test(text)) return null; // the planning turn answers these with the fixed safe reply
   const now = Date.now();
   const { pendingReminder, ...rest } = state;
   const answered = pendingReminder ? resolveMeridiem(text, pendingReminder, now, tz) : null;
+  const several = answered ? null : parseReminders(text, now, tz);
+  if (several === "unclear") {
+    return { reply: { text: "I couldn't tell which time goes with which, so I set nothing. Send me one reminder per message.", chips: [], mood: "idle", state: rest as ChatState } };
+  }
+  if (several) return saveReminders(db, userId, several, tz, now, rest as ChatState);
   const r = answered ? ({ kind: "ok", ...answered } as const) : parseReminder(text, now, tz);
   // Right after the greeting, a time the rules cannot read ("in half an hour") is left to the model.
   if (!r || (r.kind === "no_time" && state.mode === "home" && state.stage === "how_are_you")) return null;
@@ -405,20 +410,38 @@ async function reminderTurn(
   if (r.kind === "no_time") {
     return say("When should I remind you? For example: remind me to call mom at 5pm, or in 20 minutes.");
   }
-  const what = r.what.slice(0, MAX_REMINDER_CHARS);
+  return saveReminders(db, userId, [r], tz, now, clean);
+}
+
+/** Saves all of them or none, and says each time back. */
+async function saveReminders(
+  db: import("@supabase/supabase-js").SupabaseClient,
+  userId: string,
+  list: { what: string; remindAtMs: number }[],
+  tz: string,
+  now: number,
+  state: ChatState,
+): Promise<{ reply: AgentMessage; set?: { text: string; remindAt: string }[] }> {
+  const say = (t: string, mood: AgentMessage["mood"] = "idle") => ({ reply: { text: t, chips: [], mood, state } as AgentMessage });
+  const failed = "I couldn't save that reminder just now, so nothing was set. Please try again.";
   const { count, error: ce } = await db
     .from("reminders")
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("status", "pending");
-  if (ce) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
-  if ((count ?? 0) >= MAX_PENDING_REMINDERS) {
-    return say(`You already have ${MAX_PENDING_REMINDERS} reminders waiting, so I did not add this one. Wait for some to go off, then try again.`);
+  if (ce) return say(failed);
+  if ((count ?? 0) + list.length > MAX_PENDING_REMINDERS) {
+    return say(`You can have ${MAX_PENDING_REMINDERS} reminders waiting and already have ${count}, so I did not add ${list.length > 1 ? "these" : "this one"}. Wait for some to go off, then try again.`);
   }
-  const { error } = await db.from("reminders").insert({ user_id: userId, text: what, remind_at: new Date(r.remindAtMs).toISOString() });
-  if (error) return say("I couldn't save that reminder just now, so nothing was set. Please try again.");
+  const rows = list.map((r) => ({ text: r.what.slice(0, MAX_REMINDER_CHARS), at: r.remindAtMs }));
+  const { error } = await db
+    .from("reminders")
+    .insert(rows.map((r) => ({ user_id: userId, text: r.text, remind_at: new Date(r.at).toISOString() })));
+  if (error) return say(failed);
+  const lines = rows.map((r) => `at ${describeWhen(r.at, now, tz)}: ${sentence(r.text)}`);
+  const what = lines.length === 1 ? `I'll remind you ${lines[0]} It` : `I'll remind you:\n${lines.join("\n")}\nEach one`;
   return {
-    ...say(`Done. I'll remind you at ${describeWhen(r.remindAtMs, now, tz)}: ${sentence(what)} It will appear here in the chat within about 5 minutes of that time.`, { mood: "happy" }),
-    set: { text: what, remindAt: new Date(r.remindAtMs).toISOString() },
+    ...say(`Done. ${what} will appear here in the chat within about 5 minutes of that time.`, "happy"),
+    set: rows.map((r) => ({ text: r.text, remindAt: new Date(r.at).toISOString() })),
   };
 }

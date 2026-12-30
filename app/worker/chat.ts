@@ -171,17 +171,18 @@ export function dayPart(now: number, tz: string): "morning" | "afternoon" | "eve
 
 const HOW_CHIPS = ["Great", "Okay", "Tired", "Stressed"];
 
-/** The opening message of a conversation: time-aware, uses the name and tone. */
-export function greeting(ctx: Ctx): AgentMessage {
+/** The opening message of a conversation: time-aware, uses the name and tone. `recap` is about the last day. */
+export function greeting(ctx: Ctx, recap = ""): AgentMessage {
   const part = dayPart(ctx.now, ctx.tz);
   const who = ctx.name ? `, ${ctx.name}` : "";
   const tone = asTone(ctx.tone);
-  const text =
+  const [hello, ask] =
     tone === "direct"
-      ? `${part === "morning" ? "Morning" : part === "afternoon" ? "Afternoon" : "Evening"}${who}. How are you doing?`
+      ? [`${part === "morning" ? "Morning" : part === "afternoon" ? "Afternoon" : "Evening"}${who}.`, "How are you doing?"]
       : tone === "gentle"
-        ? `Good ${part}${who}. Take a breath, there is no rush. How are you feeling?`
-        : `Good ${part}${who}! How are you feeling today?`;
+        ? [`Good ${part}${who}.`, "Take a breath, there is no rush. How are you feeling?"]
+        : [`Good ${part}${who}!`, "How are you feeling today?"];
+  const text = [hello, recap, ask].filter(Boolean).join(" ");
   return { text, chips: HOW_CHIPS, mood: "idle", state: { mode: "home", stage: "how_are_you" } };
 }
 
@@ -441,11 +442,9 @@ export function nextTurn(state: ChatState, input: string, ctx: Ctx): TurnResult 
   return homeTurn(state, input, ctx);
 }
 
-const SIX_HOURS = 6 * 3_600_000;
-
 /**
  * What to show when the chat opens. Returns a new agent message, or null to leave the
- * conversation as it is (a question is still waiting, or we greeted recently).
+ * conversation as it is. There is one conversation per local day, so we greet once a day.
  */
 export function openingMessage(args: {
   hasProfile: boolean;
@@ -459,7 +458,5 @@ export function openingMessage(args: {
   if (!hasName) return st?.mode === "ask_name" ? null : askName();
   if (st?.mode === "onboarding" || st?.mode === "ask_name") return greeting(ctx); // profile now exists
   if (!last) return greeting(ctx);
-  const stale = ctx.now - last.createdAtMs > SIX_HOURS;
-  const sameDay = localDay(last.createdAtMs, ctx.tz) === localDay(ctx.now, ctx.tz);
-  return stale || !sameDay ? greeting(ctx) : null;
+  return localDay(last.createdAtMs, ctx.tz) === localDay(ctx.now, ctx.tz) ? null : greeting(ctx);
 }

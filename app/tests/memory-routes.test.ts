@@ -1,0 +1,114 @@
+import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { Hono } from "hono";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { runNudges } from "../worker/nudge-run";
+import { chat } from "../worker/routes/chat";
+import { addDays } from "../worker/summary";
+import { localDay, localToUtc } from "../worker/time";
+import type { AppEnv, Bindings } from "../worker/types";
+
+/** Live database, throwaway users, no model calls. Skips itself until migration 0008 is applied. */
+const e = process.env;
+const configured = Boolean(e.SUPABASE_URL && e.SUPABASE_PUBLISHABLE_KEY && e.SUPABASE_SECRET_KEY);
+const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
+const tz = "Africa/Addis_Ababa";
+
+describe.skipIf(!configured)("daily memory (live database)", () => {
+  const env = {
+    SUPABASE_URL: e.SUPABASE_URL!,
+    SUPABASE_PUBLISHABLE_KEY: e.SUPABASE_PUBLISHABLE_KEY!,
+    SUPABASE_SECRET_KEY: e.SUPABASE_SECRET_KEY!,
+    GROQ_API_KEY: "unused",
+  } satisfies Bindings;
+  const app = new Hono<AppEnv>().route("/api/chat", chat);
+  let admin: SupabaseClient;
+  let ready = false;
+  const created: string[] = [];
+  let a = { id: "", token: "" };
+  let b = { id: "", token: "", db: null as unknown as SupabaseClient };
+
+  const yesterday = () => addDays(localDay(Date.now(), tz), -1);
+  const at = (hhmm: string) => new Date(localToUtc(yesterday(), hhmm, tz)).toISOString();
+
+  async function makeUser() {
+    const email = `memory-${crypto.randomUUID()}@example.test`;
+    const password = crypto.randomUUID();
+    const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (error || !data.user) throw new Error("createUser failed");
+    created.push(data.user.id);
+    const c = createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, noSession);
+    const s = await c.auth.signInWithPassword({ email, password });
+    if (s.error || !s.data.session) throw new Error("signIn failed");
+    return { id: data.user.id, token: s.data.session.access_token, db: c };
+  }
+  const insert = async (table: string, row: Record<string, unknown>) => {
+    const { data, error } = await admin.from(table).insert(row).select().single();
+    if (error) throw new Error(`insert ${table}: ${error.message}`);
+    return data as { id: string };
+  };
+  const open = async (token: string) => {
+    const res = await app.request(`/api/chat?tz=${tz}`, { headers: { authorization: `Bearer ${token}` } }, env);
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { messages: { role: string; text: string }[] }).messages;
+  };
+
+  /** A user with yesterday behind them: an approved plan (one task done, one not), focus and chat. */
+  async function seedYesterday(userId: string) {
+    await insert("profiles", { user_id: userId, display_name: "Sara", role_type: "student", timezone: tz });
+    const report = await insert("tasks", { user_id: userId, title: "Write report", estimate_min: 60, status: "scheduled" });
+    const notes = await insert("tasks", { user_id: userId, title: "Read notes", estimate_min: 30, status: "done" });
+    const plan = await insert("plans", { user_id: userId, day: yesterday(), status: "approved" });
+    for (const [task, title, from, to] of [[report, "Write report", "09:00", "10:00"], [notes, "Read notes", "10:15", "10:45"]] as const) {
+      await insert("schedule_blocks", { user_id: userId, plan_id: plan.id, task_id: task.id, kind: "task", title, starts_at: at(from), ends_at: at(to) });
+    }
+    await insert("focus_sessions", { user_id: userId, task_id: notes.id, planned_min: 30, actual_min: 30, started_at: at("10:15"), ended_at: at("10:45") });
+    await insert("messages", { user_id: userId, role: "agent", text: "An old message from yesterday", created_at: at("09:00") });
+  }
+
+  beforeAll(async () => {
+    admin = createClient(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY, noSession);
+    ready = !(await admin.from("daily_summaries").select("day").limit(1)).error;
+    if (!ready) return;
+    a = await makeUser();
+    b = await makeUser();
+    await seedYesterday(a.id);
+  });
+  afterAll(async () => {
+    for (const id of created) await admin?.auth.admin.deleteUser(id);
+  });
+
+  it("a new day greets by name, mentions what is still open, and shows only today", async (ctx) => {
+    if (!ready) ctx.skip();
+    const messages = await open(a.token);
+    expect(messages).toHaveLength(1);
+    const text = messages[0]!.text;
+    expect(text).toContain("Sara");
+    expect(text).not.toMatch(/call you|your name/i);
+    expect(text).toContain("Still open from yesterday: Write report.");
+    expect(text).toContain("finished Read notes");
+    // The old message is hidden, not deleted.
+    const { count } = await admin.from("messages").select("id", { count: "exact", head: true }).eq("user_id", a.id);
+    expect(count).toBe(2);
+    // Opening again neither greets nor summarises twice.
+    expect(await open(a.token)).toHaveLength(1);
+    const { data } = await admin.from("daily_summaries").select("day").eq("user_id", a.id);
+    expect(data).toEqual([{ day: yesterday() }]);
+  });
+
+  it("a reminder set yesterday still fires today", async (ctx) => {
+    if (!ready) ctx.skip();
+    await insert("reminders", { user_id: a.id, text: "Call Abel", remind_at: new Date(Date.now() - 60_000).toISOString(), created_at: at("20:00") });
+    expect((await runNudges(env, Date.now(), [a.id])).reminders).toBe(1);
+    expect((await open(a.token)).at(-1)!.text).toContain("Call Abel");
+  });
+
+  it("another user cannot read the summaries, and account deletion removes them", async (ctx) => {
+    if (!ready) ctx.skip();
+    const other = await b.db.from("daily_summaries").select("day").eq("user_id", a.id);
+    expect(other.data).toEqual([]);
+    await admin.auth.admin.deleteUser(a.id);
+    const left = await admin.from("daily_summaries").select("day").eq("user_id", a.id);
+    expect(left.data).toEqual([]);
+  });
+});

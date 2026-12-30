@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { requireUser } from "../auth";
-import { CRISIS, askName, dayPart, nextTurn, openingMessage, startOnboarding } from "../chat";
+import { CRISIS, askName, dayPart, greeting, nextTurn, openingMessage, startOnboarding } from "../chat";
 import { loadCurrentPlan } from "../current-plan";
+import { ensureSummaries, openLoopLine, recapLine, recentSummaries } from "../summary";
 import { briefing } from "../home";
 import type { HomeBlock } from "../home";
 import { runIntent } from "../chat-actions";
@@ -96,6 +97,16 @@ async function recent(c: { get: (k: "db") => import("@supabase/supabase-js").Sup
   return (data as Row[]).reverse();
 }
 
+/**
+ * One conversation per local day: what the screen shows and the model reads. Older messages stay in the
+ * database. Setup (no profile or name yet) is never split by day.
+ */
+export function todaysRows<T extends { created_at: string }>(rows: T[], setUp: boolean, ctx: { tz: string; now: number }): T[] {
+  if (!setUp) return rows;
+  const today = localDay(ctx.now, ctx.tz);
+  return rows.filter((r) => localDay(Date.parse(r.created_at), ctx.tz) === today);
+}
+
 /** Inserts messages with strictly increasing timestamps so their order is never ambiguous. */
 function agentRows(userId: string, msgs: AgentMessage[], startMs: number) {
   return msgs.map((m, i) => ({
@@ -116,8 +127,9 @@ chat.get("/", async (c) => {
   const rows = await recent(c, userId);
   if (!info || !rows) return c.json({ error: "db_error" }, 500);
 
+  const shown = todaysRows(rows, info.hasProfile && info.hasName, info.ctx);
   // Proactive nudges carry no conversation state, so they must not count as "the last thing said".
-  const talk = rows.filter((r) => r.nudge_key === null);
+  const talk = shown.filter((r) => r.nudge_key === null);
   const lastAgent = [...talk].reverse().find((r) => r.role === "agent");
   const lastAny = talk[talk.length - 1];
   const open = openingMessage({
@@ -132,18 +144,25 @@ chat.get("/", async (c) => {
   if (open) {
     // With a plan for today, greet with what is on it rather than asking how you feel.
     if (open.state?.mode === "home" && open.state.stage === "how_are_you") {
+      // First open of the day: catch up the summaries, then speak from the last one.
+      const db = c.get("db");
+      await ensureSummaries({ env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now });
+      const today = localDay(info.ctx.now, info.ctx.tz);
+      const [last] = await recentSummaries(db, userId, today, 1);
+      if (last) open.text = greeting(info.ctx, recapLine(last, today)).text;
       const current = await loadCurrentPlan(c.get("db"), userId);
       const { day, plan, blocks } = current.json as { day?: string; plan?: { status: "approved" | "proposed" } | null; blocks?: HomeBlock[] };
       const { tz, name, now } = info.ctx;
       const text = plan && day === localDay(now, tz) ? briefing(blocks ?? [], plan.status, { name, part: dayPart(now, tz) }, now, (ms) => hhmmLocal(ms, tz)) : null;
-      if (text) Object.assign(open, { text, chips: [], state: { mode: "home", stage: "idle" } });
+      const stillOpen = last ? openLoopLine(last, today) : "";
+      if (text) Object.assign(open, { text: [text, stillOpen].filter(Boolean).join(" "), chips: [], state: { mode: "home", stage: "idle" } });
     }
     const [row] = agentRows(userId, [open], Date.now());
     const { data, error } = await c.get("db").from("messages").insert(row!).select(COLS).single();
     if (error || !data) return c.json({ error: "db_error" }, 500);
-    rows.push(data as Row);
+    shown.push(data as Row);
   }
-  return c.json({ messages: rows.map(toApi), needsProfile: !info.hasProfile });
+  return c.json({ messages: shown.map(toApi), needsProfile: !info.hasProfile });
 });
 
 const turnInput = z.object({
@@ -198,7 +217,7 @@ chat.post("/", async (c) => {
       ? await companionTurn(
           { env: c.env, db, userId, tz: info.ctx.tz, now: info.ctx.now, call: testHooks.companion, demo: c.get("demo") },
           parsed.data.text,
-          rows.slice(-12).map((r) => ({ role: r.role as "agent" | "user", text: r.text })),
+          todaysRows(rows, true, info.ctx).slice(-12).map((r) => ({ role: r.role as "agent" | "user", text: r.text })),
         )
       : null;
   if (compound && !acted && !(talked && "replies" in talked)) {

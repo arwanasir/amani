@@ -25,7 +25,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.focus_sessions,
   public.messages,
   public.reminders,
-  public.facts
+  public.facts,
+  public.daily_summaries
 TO authenticated;
 
 -- agent_runs: users can only read. Only the server writes it.

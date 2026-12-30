@@ -162,6 +162,8 @@ export function actionLabel(r: ActionRow): string | null {
       const names = [...new Set(Object.keys(output).map((k) => SETTING_LABELS[k]).filter(Boolean))];
       return names.length ? `Updated ${names.join(", ")}` : null;
     }
+    case "summary":
+      return "Summed up a past day for my memory";
     case "command": {
       const reply = str(output.reply) ?? "";
       if (input.command === "plan_card_approve" && reply.startsWith("Approved")) return "You approved the plan";

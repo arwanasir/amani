@@ -57,6 +57,13 @@
       "when": 1798358479378,
       "tag": "0007_wakeful_leader",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798621539897,
+      "tag": "0008_flashy_snowbird",
+      "breakpoints": true
     }
   ]
 }

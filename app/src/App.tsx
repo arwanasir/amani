@@ -7,6 +7,7 @@ import Focus from './Focus'
 import Chat from './Chat'
 import Home from './Home'
 import Mark from './Mark'
+import PastDays from './PastDays'
 import Settings from './Settings'
 import { getFocusToday, getProfile, getUnreadNudges, resetDemo } from './lib/api'
 import type { Profile } from './lib/api'
@@ -18,11 +19,12 @@ import { supabase } from './lib/supabase'
 const loading = <main className="narrow"><p className="muted">Loading...</p></main>
 
 /** "conversation" is the full message history, opened from the Today screen. */
-type View = 'today' | 'conversation' | 'focus' | 'settings' | 'activity'
+type View = 'today' | 'conversation' | 'focus' | 'past' | 'settings' | 'activity'
 /** Rail items with their 24px line icons. */
 const TABS: [View, string, string][] = [
   ['today', 'Today', 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5'],
   ['focus', 'Focus', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z'],
+  ['past', 'Past days', 'M5 4h13v16H5zM9 4v16M12 9h3M12 13h3'],
   ['activity', 'Activity', 'M3 12h4l3-7 4 14 3-7h4'],
   ['settings', 'Settings', 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4'],
 ]
@@ -159,6 +161,8 @@ function SignedIn({ session }: { session: Session }) {
             />
           ) : view === 'focus' ? (
             <Focus sites={profile.blockedSites} />
+          ) : view === 'past' ? (
+            <PastDays />
           ) : view === 'activity' ? (
             <Activity />
           ) : (

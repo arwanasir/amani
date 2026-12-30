@@ -108,12 +108,24 @@ export const addCommitment = (c: Omit<Commitment, 'id'>) =>
 export const deleteCommitment = (id: string) =>
   api<{ ok: true }>(`/api/commitments/${id}`, { method: 'DELETE' })
 
-export type Fact = { key: string; value: string; updatedAt: string }
+export type Fact = { key: string; value: string; category: string; updatedAt: string }
 
 export const getFacts = () => api<{ facts: Fact[] }>('/api/facts').then((r) => r.facts)
 
 export const deleteFact = (key: string) =>
   api<{ ok: true }>('/api/facts', { method: 'DELETE', body: JSON.stringify({ key }) })
+
+export type PastDay = { day: string; focusedMin: number; summary: string | null }
+export type PastDayDetail = { day: string; timezone: string; blocks: (Block & { done: boolean })[]; focusedMin: number }
+
+export const getDays = () => api<{ days: PastDay[] }>('/api/days').then((r) => r.days)
+
+export const getDay = (day: string) => api<PastDayDetail>(`/api/days/${day}`)
+
+export const deleteDay = (day: string) => api<{ ok: true }>(`/api/days/${day}`, { method: 'DELETE' })
+
+export const forgetEverything = () =>
+  api<{ ok: true }>('/api/memory', { method: 'DELETE', body: JSON.stringify({ confirm: 'FORGET' }) })
 
 export type CheckInStatus = 'on_track' | 'behind' | 'done_early' | 'skipped'
 export type CheckInResponse = {

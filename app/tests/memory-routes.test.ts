@@ -6,6 +6,8 @@ import { runNudges } from "../worker/nudge-run";
 import { forgetFact, rememberFact } from "../worker/facts";
 import type { ModelCaller } from "../worker/intake";
 import { chat, testHooks } from "../worker/routes/chat";
+import { days } from "../worker/routes/days";
+import { memory } from "../worker/routes/memory";
 import { addDays } from "../worker/summary";
 import { localDay, localToUtc } from "../worker/time";
 import type { AppEnv, Bindings } from "../worker/types";
@@ -23,7 +25,7 @@ describe.skipIf(!configured)("daily memory (live database)", () => {
     SUPABASE_SECRET_KEY: e.SUPABASE_SECRET_KEY!,
     GROQ_API_KEY: "unused",
   } satisfies Bindings;
-  const app = new Hono<AppEnv>().route("/api/chat", chat);
+  const app = new Hono<AppEnv>().route("/api/chat", chat).route("/api/days", days).route("/api/memory", memory);
   let admin: SupabaseClient;
   let ready = false;
   const created: string[] = [];
@@ -128,6 +130,45 @@ describe.skipIf(!configured)("daily memory (live database)", () => {
     const runs = await admin.from("agent_runs").select("input").eq("user_id", u.id).eq("kind", "chat").limit(1);
     expect((runs.data![0]!.input as { contextTokens: { facts: number } }).contextTokens).toHaveProperty("messages");
     testHooks.companion = undefined;
+  });
+
+  const call = async (token: string, method: string, path: string, body?: unknown) => {
+    const res = await app.request(path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) }, env);
+    return { status: res.status, body: (await res.json()) as { days: { day: string; summary: string | null; focusedMin: number }[] } };
+  };
+  const count = async (table: string, userId: string) => (await admin.from(table).select("*", { count: "exact", head: true }).eq("user_id", userId)).count;
+
+  it("a deleted day loses its chat and summary, keeps its plan, and is not rebuilt", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await seedYesterday(u.id);
+    expect((await call(u.token, "GET", "/api/days")).body.days).toEqual([{ day: yesterday(), focusedMin: 30, summary: expect.stringContaining("Still open: Write report") }]);
+    expect((await call(u.token, "DELETE", `/api/days/${localDay(Date.now(), tz)}`)).status).toBe(400);
+    expect((await call(u.token, "DELETE", `/api/days/${yesterday()}`)).status).toBe(200);
+    expect((await call(u.token, "GET", "/api/days")).body.days).toEqual([]);
+    expect(await count("messages", u.id)).toBe(0);
+    expect(await count("plans", u.id)).toBe(1);
+    expect(await count("focus_sessions", u.id)).toBe(1);
+    const { data } = await admin.from("daily_summaries").select("summary, hidden").eq("user_id", u.id);
+    expect(data).toEqual([{ summary: "", hidden: true }]);
+  });
+
+  it("forget everything erases facts, chat and summaries, and keeps tasks and today's check-ins", async (ctx) => {
+    if (!ready) ctx.skip();
+    const u = await makeUser();
+    await seedYesterday(u.id);
+    expect(await rememberFact(u.db, u.id, "best friend", "Abel", "person")).toBe("saved");
+    await insert("messages", { user_id: u.id, role: "agent", text: "A check-in sent today", nudge_key: "test:today" });
+    await call(u.token, "GET", "/api/days");
+    expect((await call(u.token, "DELETE", "/api/memory", {})).status).toBe(400);
+    expect((await call(u.token, "DELETE", "/api/memory", { confirm: "FORGET" })).status).toBe(200);
+    expect(await count("facts", u.id)).toBe(0);
+    expect(await count("tasks", u.id)).toBe(2);
+    expect((await admin.from("messages").select("text").eq("user_id", u.id)).data).toEqual([{ text: "A check-in sent today" }]);
+    expect((await call(u.token, "GET", "/api/days")).body.days).toEqual([]);
+    expect((await admin.from("daily_summaries").select("summary, hidden").eq("user_id", u.id)).data).toEqual([{ summary: "", hidden: true }]);
+    // Another user's data is untouched.
+    expect(await count("plans", a.id)).toBe(1);
   });
 
   it("another user cannot read the summaries, and account deletion removes them", async (ctx) => {

@@ -108,7 +108,7 @@ describe.skipIf(!configured)("home and past days (live database)", () => {
   });
 
   it("lists past days and opens one", async () => {
-    expect((await get("/api/days", tokA)).body.days).toEqual([{ day: yesterday, focusedMin: 0 }]);
+    expect((await get("/api/days", tokA)).body.days).toEqual([expect.objectContaining({ day: yesterday, focusedMin: 0 })]);
     const one = await get(`/api/days/${yesterday}`, tokA);
     expect(one.body.blocks.map((b: any) => b.title)).toEqual(["Essay"]);
     expect((await get("/api/days/yesterday", tokA)).status).toBe(400);

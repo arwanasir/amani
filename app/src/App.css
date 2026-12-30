@@ -1147,3 +1147,4 @@ details > * + * { margin-top: 12px; }
 .price-choices input, label.check input { width: auto; }
 .trap { position: absolute; left: -9999px; }
 .auth-card a { color: var(--accent); }
+.day-actions { display: flex; flex-wrap: wrap; gap: 12px; }

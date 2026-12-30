@@ -13,6 +13,7 @@ import {
   parseTone,
   startOnboarding,
 } from "../worker/chat";
+import { todaysRows } from "../worker/routes/chat";
 import type { ChatState, Ctx } from "../worker/chat";
 
 const ctx = (over: Partial<Ctx> = {}): Ctx => ({
@@ -177,17 +178,31 @@ describe("openingMessage", () => {
     expect(openingMessage({ ...base, hasName: false, last: null })?.state).toEqual({ mode: "ask_name" });
     expect(openingMessage({ ...base, hasName: false, last: { state: { mode: "ask_name" }, createdAtMs: base.ctx.now } })).toBeNull();
   });
-  it("greets on first open, after 6 hours, and on a new local day; not on a quick return", () => {
+  it("greets on first open and on a new local day; only once a day", () => {
     expect(openingMessage({ ...base, last: null })?.text).toContain("Good morning, Sara");
     const idle: ChatState = { mode: "home", stage: "idle" };
-    expect(openingMessage({ ...base, last: { state: idle, createdAtMs: base.ctx.now - 7 * hour } })).not.toBeNull();
     expect(openingMessage({ ...base, last: { state: idle, createdAtMs: base.ctx.now - 1 * hour } })).toBeNull();
-    // more than a day old is also a new day
     expect(openingMessage({ ...base, last: { state: idle, createdAtMs: base.ctx.now - 30 * hour } })).not.toBeNull();
   });
   it("greets after onboarding state when the profile now exists", () => {
     expect(
       openingMessage({ ...base, last: { state: startOnboarding().state, createdAtMs: base.ctx.now - 1000 } })?.state,
     ).toMatchObject({ mode: "home", stage: "how_are_you" });
+  });
+});
+
+describe("one conversation per local day", () => {
+  const tz = "Africa/Addis_Ababa";
+  const now = Date.parse("2026-12-30T09:00:00+03:00");
+  const row = (iso: string) => ({ created_at: iso });
+
+  it("keeps only today's messages, by the user's own midnight", () => {
+    const rows = [row("2026-12-29T23:59:00+03:00"), row("2026-12-30T00:01:00+03:00"), row("2026-12-30T08:00:00+03:00")];
+    expect(todaysRows(rows, true, { tz, now })).toEqual(rows.slice(1));
+  });
+
+  it("does not split setup by day", () => {
+    const rows = [row("2026-12-29T23:59:00+03:00")];
+    expect(todaysRows(rows, false, { tz, now })).toEqual(rows);
   });
 });

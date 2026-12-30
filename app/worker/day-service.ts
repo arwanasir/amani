@@ -4,6 +4,7 @@ import { runIntake } from "./intake";
 import type { IntakeOutcome, ModelCaller, ParsedTask } from "./intake";
 import { callModel } from "./llm";
 import { buildDayPlan } from "./plan";
+import { loadTypicalFocus } from "./reality";
 import { logRun } from "./runs";
 import type { RunRecord } from "./runs";
 import { OUT_OF_SCOPE_MESSAGES } from "./safety";
@@ -206,7 +207,8 @@ export async function savePlan(
   const { profile, commitments, planDay, now } = prep;
 
   const calibration = await loadCalibration(db, userId);
-  const built = buildDayPlan({ profile, commitments, parsed: tasks, day: planDay, now, calibration });
+  const typicalFocusMin = await loadTypicalFocus(db, userId, profile.timezone, now);
+  const built = buildDayPlan({ profile, commitments, parsed: tasks, day: planDay, now, calibration, typicalFocusMin });
 
   // supabase-js has no transaction, so a partial failure is cleaned up below.
   const { data: dayInput, error: e1 } = await db

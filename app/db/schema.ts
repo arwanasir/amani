@@ -113,6 +113,8 @@ export const profiles = pgTable(
     // Minutes between water reminders, 0 = off. Separate from the daily maximum above.
     waterEveryMin: integer("water_every_min").notNull().default(0),
     blockedSites: text("blocked_sites").array().notNull().default(sql`'{}'`),
+    // Set by "Forget everything": no daily summary is built or shown for days before this one.
+    memoryFrom: date("memory_from"),
     createdAt: createdAt(),
   },
   () => [
@@ -291,9 +293,28 @@ export const facts = pgTable(
     userId: userId(),
     key: text("key").notNull(),
     value: text("value").notNull(),
+    category: text("category").notNull().default("preference"), // person, routine, preference, goal
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.key] }), ...ownRows("facts")],
+).enableRLS();
+
+/**
+ * One short summary per past local day, built by code from the logged data. A deleted day stays as an
+ * empty row with hidden = true, so it is never built again.
+ */
+export const dailySummaries = pgTable(
+  "daily_summaries",
+  {
+    userId: userId(),
+    day: date("day").notNull(),
+    summary: text("summary").notNull().default(""),
+    highlights: text("highlights").array().notNull().default(sql`'{}'`),
+    openLoops: text("open_loops").array().notNull().default(sql`'{}'`),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] }), ...ownRows("daily_summaries")],
 ).enableRLS();
 
 /** Log of every agent action. Users read it; only the server writes it. */

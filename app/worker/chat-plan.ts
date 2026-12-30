@@ -1,5 +1,6 @@
 import type { ParsedTask } from "./intake";
 import type { PlanBody } from "./day-service";
+import { REALITY_PREFIX } from "./reality";
 
 /**
  * Words for the planning part of the chat. Everything Amani says about a plan is built
@@ -76,7 +77,8 @@ export function planSummary(body: PlanBody, autonomy: string): string {
   if (body.autoApplied) text += " I applied it automatically because everything fits.";
   else if (autonomy === "auto") text += " I did not apply it automatically: something needs your decision.";
   else text += " Nothing is applied until you approve it.";
-  return text;
+  const reality = body.plan.explanation?.split("\n").find((l) => l.startsWith(REALITY_PREFIX));
+  return reality ? `${text}\n\n${reality}` : text;
 }
 
 export function makeCard(body: PlanBody, timezone: string, original: string): PlanCard {

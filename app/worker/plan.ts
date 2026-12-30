@@ -1,6 +1,7 @@
 import { calibrate, calibrationNote } from "./calibration";
 import type { Calibration } from "./calibration";
 import type { ParsedTask } from "./intake";
+import { realityLine } from "./reality";
 import { schedule } from "./scheduler";
 import type { PeakFocus, ScheduleInput, ScheduleResult, SchedCommitment, SchedTask } from "./scheduler";
 import { dayOfWeek, localToUtc, MIN } from "./time";
@@ -45,6 +46,8 @@ export function buildDayPlan(args: {
   now: number;
   /** Learned from the user's past focus sessions. Fixed-time events are never scaled. */
   calibration?: Calibration;
+  /** Focus minutes on a usual recent day, for the reality check. Null or absent = say nothing. */
+  typicalFocusMin?: number | null;
   newId?: () => string;
 }): BuiltPlan {
   const { profile, parsed, day, now } = args;
@@ -108,6 +111,13 @@ export function buildDayPlan(args: {
   }
   const note = cal ? calibrationNote(cal) : null;
   if (note && tasks.some((t) => t.estimateMin !== t.rawEstimateMin)) lines.push(note);
+  // What actually got a slot, per task.
+  const planned = tasks.flatMap((t) => {
+    const min = result.blocks.filter((b) => b.taskId === t.id && b.kind === "task").reduce((s, b) => s + (b.endsAt - b.startsAt) / MIN, 0);
+    return min > 0 ? [{ title: t.title, min, priority: t.priority, deadline: t.deadline }] : [];
+  });
+  const reality = realityLine(planned, args.typicalFocusMin ?? null, localToUtc(day, "23:59", profile.timezone));
+  if (reality) lines.push(reality);
   if (validation.flagged) {
     lines.push("A task due within 24 hours did not fully fit. Please decide what to move or drop: I will not drop it for you.");
   }

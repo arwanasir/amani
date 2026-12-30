@@ -17,6 +17,7 @@ const KINDS: Record<string, string> = {
   reminder: 'Handled a reminder',
   nudge: 'Sent you a check-in',
   settings: 'Updated your settings',
+  summary: 'Summed up a past day',
 }
 const kindLabel = (k: string) => KINDS[k] ?? k
 

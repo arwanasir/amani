@@ -106,6 +106,8 @@ export function AskCard({ data, busy, onDecide }: { data: HomeData; busy: boolea
   const [why, setWhy] = useState<string | null>(null)
   const { proposal, timezone: tz } = data
   if (!proposal) return null
+  // Shown without pressing "Why?": it is what to know before approving.
+  const reality = proposal.explanation?.split('\n').find((l) => l.startsWith('Reality check:'))
   return (
     <section className="ask-card" aria-label="Needs your OK">
       <p className="eyebrow">Needs your OK</p>
@@ -130,6 +132,7 @@ export function AskCard({ data, busy, onDecide }: { data: HomeData; busy: boolea
       ) : (
         <p>The times are in your day below. Check them first.</p>
       )}
+      {reality && <p className="warning">{reality}</p>}
       {proposal.flagged && <p className="warning">Best effort: this plan has a problem I could not fully fix. Please check it.</p>}
       <div className="ask-actions">
         <button type="button" disabled={busy} onClick={() => onDecide('approve')}>Approve</button>

@@ -30,7 +30,7 @@ const PAST = [
   { title: "Circuit simulation", estimate: 60, actual: 75, daysAgo: 1 },
 ];
 
-const WIPE = ["messages", "reminders", "check_ins", "focus_sessions", "plans", "tasks", "day_inputs", "fixed_commitments", "facts"];
+const WIPE = ["messages", "reminders", "check_ins", "focus_sessions", "plans", "tasks", "day_inputs", "fixed_commitments", "facts", "daily_summaries"];
 
 export async function resetDemoData(env: Bindings, db: SupabaseClient, userId: string, timezone: string, now = Date.now()): Promise<boolean> {
   for (const table of WIPE) {
@@ -59,6 +59,7 @@ export async function resetDemoData(env: Bindings, db: SupabaseClient, userId: s
       autonomy: "ask_first",
       max_nudges_per_day: 4,
       water_every_min: 0,
+      memory_from: null,
       blocked_sites: ["instagram.com", "tiktok.com", "snapchat.com"],
     },
     { onConflict: "user_id" },
@@ -114,8 +115,8 @@ export async function resetDemoData(env: Bindings, db: SupabaseClient, userId: s
   if ("fail" in saved) return false;
 
   const memory = await db.from("facts").insert([
-    { user_id: userId, key: "study", value: "Electrical engineering student" },
-    { user_id: userId, key: "exam", value: "Circuits exam at the end of next month" },
+    { user_id: userId, key: "study", value: "Electrical engineering student", category: "person" },
+    { user_id: userId, key: "exam", value: "Circuits exam at the end of next month", category: "goal" },
   ]);
   if (memory.error) return false;
 

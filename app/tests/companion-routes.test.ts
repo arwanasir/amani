@@ -274,7 +274,7 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     const u = await makeUser();
     await ready0(u);
     fakeModel(toolCall("Setting it", "set_reminder", { what: "call mom", minutes_from_now: 30 }), chatText("Done, I'll nudge you about mom."));
-    const r = await say(u.token, "remind me about mom in a bit please");
+    const r = await say(u.token, "can you ping me about mom in 30 minutes");
     expect(calls).toBe(2);
     expect(toolMessages()[0]).toContain("Reminder set");
     expect(r.at(-1)!.text).toMatch(/^Done, I'll nudge you about mom\.\n\n→ Reminder set/);
@@ -290,7 +290,7 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
     await ready0(u);
     const again = toolCall(null, "set_reminder", { what: "stretch", minutes_from_now: 20 });
     fakeModel(again, again, { ...again, text: null });
-    const r = await say(u.token, "ping me to stretch, over and over");
+    const r = await say(u.token, "ping me in 20 minutes to stretch, over and over");
     expect(calls).toBe(3);
     expect((JSON.parse(sent) as [{ toolChoice: string }])[0].toolChoice).toBe("none");
     expect(toolMessages()[1]).toContain("Already done");
@@ -312,7 +312,7 @@ describe.skipIf(!configured)("companion chat (live database, fake model)", () =>
 
     fakeModel(chatText("Yes, on the 12th."));
     await say(u.token, "do you know when my exam is");
-    expect(sent).toContain("- exam: Circuits on 12 January");
+    expect(sent).toContain("- (preference) exam: Circuits on 12 January");
 
     fakeModel(toolCall(null, "forget_fact", { key: "exam" }), chatText("Forgotten."));
     await say(u.token, "forget my exam");

@@ -22,7 +22,7 @@ export function settingsRun(userId: string, area: string, changed: Record<string
   return ruleRun(userId, "settings", { area }, changed);
 }
 
-type RuleKind = "settings" | "command" | "reminder" | "nudge";
+type RuleKind = "settings" | "command" | "reminder" | "nudge" | "summary";
 
 /** Something done by plain rules: no model, so no tokens and no cost. */
 export function ruleRun(userId: string, kind: RuleKind, input: unknown, output: unknown, status: RunRecord["status"] = "ok"): RunRecord {

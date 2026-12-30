@@ -151,6 +151,21 @@ export function parseReminders(text: string, nowMs: number, tz: string): { what:
   return out;
 }
 
+const NUMBER = "(?:\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)";
+const TIME_CUE = new RegExp(
+  `\\b(?:at|in|by|around|after|before)\\s+${NUMBER}\\b|\\b\\d{1,2}(?::\\d{2}|\\s*(?:am|pm|a\\.m|p\\.m|h|hrs?|m|mins?)\\b)|\\b(?:minutes?|hours?|noon|midday|midnight|morning|afternoon|evening|tonight|lunch(?:time)?|dinner(?:time)?|o'clock)\\b`,
+  "i",
+);
+const YES = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|do it)\b[\w\s,!.]{0,20}$/i;
+
+/**
+ * Did the user name a time? The model may only set a reminder if so: otherwise it invents one.
+ * A short "yes" counts when Amani's last message proposed the time.
+ */
+export function namesATime(userText: string, lastAgentText = ""): boolean {
+  return TIME_CUE.test(userText) || (YES.test(userText) && TIME_CUE.test(lastAgentText));
+}
+
 /** "17:00 today" / "17:00 tomorrow" / "17:00 on 2026-12-24", in the user's timezone. */
 export function describeWhen(atMs: number, nowMs: number, tz: string): string {
   const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(atMs));

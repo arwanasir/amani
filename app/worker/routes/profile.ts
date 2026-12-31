@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requireUser } from "../auth";
 import { logRun, settingsRun } from "../runs";
-import { profileInput } from "../schemas";
+import { profileInput, timezoneInput } from "../schemas";
 import type { AppEnv } from "../types";
 
 // Database columns are snake_case; the API speaks camelCase.
@@ -93,5 +93,17 @@ profile.put("/", async (c) => {
   if (error) return c.json({ error: "db_error" }, 500);
   const changed = changedFields(before as Record<string, unknown> | null, row);
   if (Object.keys(changed).length > 0) await logRun(c.env, settingsRun(c.get("userId"), "profile", changed));
+  return c.json({ ok: true });
+});
+
+/** Changes the time zone alone, so a half-filled profile can still fix its clock. */
+profile.put("/timezone", async (c) => {
+  const parsed = timezoneInput.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "invalid_input" }, 400);
+
+  const { data, error } = await c.get("db").from("profiles").update(parsed.data).eq("user_id", c.get("userId")).select("user_id");
+  if (error) return c.json({ error: "db_error" }, 500);
+  if (data.length === 0) return c.json({ error: "no_profile" }, 404);
+  await logRun(c.env, settingsRun(c.get("userId"), "profile", parsed.data));
   return c.json({ ok: true });
 });

@@ -39,5 +39,12 @@ describe.skipIf(!configured)("settings changes are logged (live database)", () =
     const rows = await logged();
     expect(rows).toHaveLength(4);
     expect(rows.slice(1)).toEqual([{ tone: "direct", work_end: "18:00" }, { added: "Lab", days: [1], start: "14:00", end: "15:00" }, { removed: "Lab" }]);
+
+    // The time zone alone, as the "Use this device's time" button does it.
+    expect((await send("PUT", "/api/profile/timezone", { timezone: "Mars/Base" })).status).toBe(400);
+    expect((await send("PUT", "/api/profile/timezone", { timezone: "Africa/Addis_Ababa" })).status).toBe(200);
+    const saved = await admin.from("profiles").select("timezone, tone").eq("user_id", id).single();
+    expect(saved.data).toEqual({ timezone: "Africa/Addis_Ababa", tone: "direct" });
+    expect((await logged()).at(-1)).toEqual({ timezone: "Africa/Addis_Ababa" });
   }, 60_000);
 });

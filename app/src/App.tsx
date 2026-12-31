@@ -9,6 +9,7 @@ import Home from './Home'
 import Mark from './Mark'
 import PastDays from './PastDays'
 import Settings from './Settings'
+import TimezoneNotice from './TimezoneNotice'
 import { getFocusToday, getProfile, getUnreadNudges, resetDemo } from './lib/api'
 import type { Profile } from './lib/api'
 import { sendNudge } from './lib/extension'
@@ -120,6 +121,7 @@ function SignedIn({ session }: { session: Session }) {
           </button>
         </div>
       )}
+      {profile && <TimezoneNotice profile={profile} />}
       <div className={profile ? 'frame' : 'frame solo'}>
         {profile && (
           <nav className="rail" aria-label="Main">

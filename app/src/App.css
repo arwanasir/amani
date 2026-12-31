@@ -360,6 +360,11 @@ button.danger:hover:not(:disabled) {
   border-bottom: 1px solid var(--warn-border);
   color: var(--warn);
 }
+.banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .pill {
   display: block;
   font-size: 14px;

@@ -41,6 +41,9 @@ export const blockedSites = z
     return domains;
   });
 
+/** Body accepted by PUT /api/profile/timezone. */
+export const timezoneInput = z.object({ timezone: z.string().max(60).refine(isTimezone, "Unknown timezone") });
+
 /** Body accepted by PUT /api/profile. Unknown keys are dropped. */
 export const profileInput = z
   .object({

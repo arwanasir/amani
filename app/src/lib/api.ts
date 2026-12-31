@@ -51,6 +51,9 @@ export const getProfile = () =>
 export const saveProfile = (p: Profile) =>
   api<{ ok: true }>('/api/profile', { method: 'PUT', body: JSON.stringify(p) })
 
+export const saveTimezone = (timezone: string) =>
+  api<{ ok: true }>('/api/profile/timezone', { method: 'PUT', body: JSON.stringify({ timezone }) })
+
 export type Block = {
   kind: 'task' | 'break' | 'commitment'
   taskId: string | null

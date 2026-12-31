@@ -42,6 +42,7 @@ When a chat limit is reached, or every model provider is unavailable, Amani stil
 ## Shared account
 
 - Other people may use the same demo login. Their changes are visible to you, and **Reset demo data** replaces everything for everyone.
+- The account keeps one time zone. If your device shows a different time, a **Check the time** bar offers to switch (or press **Reset demo data**, which also uses your time).
 - The activity log is not cleared by a reset.
 - Please do not change the password and do not enter personal information.
 
